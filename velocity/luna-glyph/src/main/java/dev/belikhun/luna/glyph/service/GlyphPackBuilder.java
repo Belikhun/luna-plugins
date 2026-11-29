@@ -210,12 +210,18 @@ public final class GlyphPackBuilder {
 			+ "}";
 	}
 
+	private static final long FIXED_ZIP_TIME = 315532800000L; // 1980-01-01, zip epoch
+
 	private void zipDirectory(Path sourceDir, Path outputZip) throws IOException {
 		try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(outputZip))) {
+			// Same glyphs, same bytes: a fixed entry order and timestamp keep the
+			// zip's hash stable across rebuilds, so clients are not made to
+			// download it again on every reload.
 			try (var stream = Files.walk(sourceDir)) {
-				stream.filter(Files::isRegularFile).forEach(path -> {
+				stream.filter(Files::isRegularFile).sorted().forEach(path -> {
 					String entryName = sourceDir.relativize(path).toString().replace('\\', '/');
 					ZipEntry entry = new ZipEntry(entryName);
+					entry.setTime(FIXED_ZIP_TIME);
 					try {
 						zip.putNextEntry(entry);
 						Files.copy(path, zip);
