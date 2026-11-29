@@ -60,6 +60,17 @@ public final class LunaMusicVoicechatPlugin implements VoicechatPlugin {
 		registration.registerEvent(PlayerStateChangedEvent.class, event -> changed());
 	}
 
+	/**
+	 * Join a voice server that is already running, for a mod loaded into a live
+	 * game (see the forge bootstrap's LunaMusicLive). Voice chat only discovers
+	 * plugins at boot, so no events reach this one: the engine's own once-a-second
+	 * recompute stands in for the group and connection events.
+	 */
+	public static void attachLive(VoicechatServerApi api) {
+		registerCategory(api);
+		MusicVoiceBridge.voiceStarted(api);
+	}
+
 	private static void changed() {
 		MusicEngine engine = MusicVoiceBridge.engine();
 
