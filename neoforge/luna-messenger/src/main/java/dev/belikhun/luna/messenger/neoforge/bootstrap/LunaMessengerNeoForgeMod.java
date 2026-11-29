@@ -53,7 +53,8 @@ public final class LunaMessengerNeoForgeMod {
 		logger.success("Luna Messenger NeoForge runtime đã sẵn sàng.");
 	}
 
-	@SubscribeEvent
+	// LOWEST so a mod registering the same names runs first and is the one cleared
+	@SubscribeEvent(priority = EventPriority.LOWEST)
 	public void onRegisterCommands(RegisterCommandsEvent event) {
 		event.getDispatcher().register(Commands.literal("nw")
 			.executes(context -> executeContextSwitch(
@@ -100,8 +101,11 @@ public final class LunaMessengerNeoForgeMod {
 
 		// vanilla owns msg/tell/w as aliases of /tell, and brigadier merges a
 		// same-named literal instead of replacing it, so its <targets> argument
-		// would still match first; the paper build wins these outright
-		if (!VanillaCommands.remove(event.getDispatcher(), "msg", "tell", "w")) {
+		// would still match first; the paper build wins these outright. Chat
+		// mods add their own r/reply too (super_chat's takes a MessageArgument
+		// named "message", so luna's handler landed on that node and failed
+		// reading it as a string), so those are cleared as well
+		if (!VanillaCommands.remove(event.getDispatcher(), "msg", "tell", "w", "r", "reply")) {
 			logger.warn("Không gỡ được lệnh /msg gốc của Minecraft. Lệnh nhắn tin của Luna có thể không hoạt động.");
 		}
 

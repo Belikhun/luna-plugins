@@ -235,8 +235,11 @@ public final class LunaMessengerFabricMod implements DedicatedServerModInitializ
 
 		// vanilla owns msg/tell/w as aliases of /tell, and brigadier merges a
 		// same-named literal instead of replacing it, so its <targets> argument
-		// would still match first; the paper build wins these outright
-		if (!VanillaCommands.remove(dispatcher, "msg", "tell", "w")) {
+		// would still match first; the paper build wins these outright. Chat
+		// mods add their own r/reply too (super_chat's takes a MessageArgument
+		// named "message", so luna's handler landed on that node and failed
+		// reading it as a string), so those are cleared as well
+		if (!VanillaCommands.remove(dispatcher, "msg", "tell", "w", "r", "reply")) {
 			logger.warn("Không gỡ được lệnh /msg gốc của Minecraft. Lệnh nhắn tin của Luna có thể không hoạt động.");
 		}
 
