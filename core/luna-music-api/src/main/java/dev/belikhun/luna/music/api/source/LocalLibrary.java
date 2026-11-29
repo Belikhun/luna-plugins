@@ -75,7 +75,7 @@ public final class LocalLibrary {
 		String name = match.get();
 		int dot = name.lastIndexOf('.');
 		String title = dot > 0 ? name.substring(0, dot) : name;
-		return new Track("local:" + name.toLowerCase(Locale.ROOT), title, "", probeDuration(file), file.toString(), false, true);
+		return new Track("local:" + name.toLowerCase(Locale.ROOT), title, "", probeDuration(file), file.toString(), false, true, "", "");
 	}
 
 	/** Length from ffprobe; 0 when it cannot tell, which only costs the progress bar. */

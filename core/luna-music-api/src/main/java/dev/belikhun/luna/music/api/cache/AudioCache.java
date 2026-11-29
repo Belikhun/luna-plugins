@@ -33,8 +33,9 @@ import java.util.stream.Stream;
  * the current one plays.
  *
  * A file is named by a hash of the track key, so the cache needs no index: a
- * lookup is a directory listing for that stem. Eviction is least recently used
- * by modification time, which every use refreshes.
+ * lookup is a directory listing for that stem. A file is dropped once nobody
+ * has played it for the configured number of days, and the least recently used
+ * go first when the folder outgrows its size cap; every use refreshes the clock.
  */
 public final class AudioCache {
 	private final MusicConfig config;
@@ -79,16 +80,23 @@ public final class AudioCache {
 	}
 
 	/**
-	 * Delete least recently used files until the cache fits its cap.
+	 * Delete files nobody has played for longer than the maximum age, then the
+	 * least recently used ones until the cache fits its size cap. Playing a
+	 * track refreshes its file, so "age" is time since last use, not since download.
 	 *
 	 * @param keep files that must survive whatever their age: playing now, or next
 	 */
 	public void evict(Set<Path> keep) {
-		Path directory = config.cacheDirectory();
+		sweep(config.cacheDirectory(), config.cacheMaxAgeSeconds(), config.cacheMaxBytes(), keep);
+	}
 
+	/** The same sweep for any flat folder of cached files. */
+	public static void sweep(Path directory, long maxAgeSeconds, long maxBytes, Set<Path> keep) {
 		if (!Files.isDirectory(directory)) {
 			return;
 		}
+
+		long oldest = System.currentTimeMillis() - maxAgeSeconds * 1000L;
 
 		try (Stream<Path> listing = Files.list(directory)) {
 			List<Path> files = listing.filter(Files::isRegularFile)
@@ -101,7 +109,9 @@ public final class AudioCache {
 			}
 
 			for (Path file : files) {
-				if (total <= config.cacheMaxBytes()) {
+				boolean expired = modified(file).toMillis() < oldest;
+
+				if (!expired && total <= maxBytes) {
 					break;
 				}
 
@@ -164,7 +174,8 @@ public final class AudioCache {
 		}
 	}
 
-	private static String stem(Track track) {
+	/** The cache file name, without extension, a track is stored under. */
+	public static String stem(Track track) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			byte[] hash = digest.digest(track.key().getBytes(StandardCharsets.UTF_8));

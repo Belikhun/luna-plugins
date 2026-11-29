@@ -48,6 +48,8 @@ public final class MusicRuntime implements AutoCloseable {
 	private final MusicBossBars bossBars;
 	private final MusicMenu menu;
 	private final MusicActions actions;
+	private final LyricsStage stage;
+	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 6.5f, 1.5f, 110, true);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
 	private volatile int titleWidth = 32;
@@ -72,6 +74,7 @@ public final class MusicRuntime implements AutoCloseable {
 		this.bossBars = new MusicBossBars(this);
 		this.menu = new MusicMenu(this);
 		this.actions = new MusicActions(this);
+		this.stage = new LyricsStage(this);
 	}
 
 	/**
@@ -100,6 +103,15 @@ public final class MusicRuntime implements AutoCloseable {
 		YamlConfigFile file = YamlConfigFile.load(configDirectory.resolve("config.yml"), MusicRuntime.class, CONFIG_RESOURCE);
 		bossBarEnabled = file.getBoolean("bossbar.enabled", true);
 		titleWidth = Math.max(8, file.getInt("bossbar.title-width", 32));
+		stageSettings = new LyricsStage.Settings(
+			file.getBoolean("lyrics.enabled", true) && file.getBoolean("lyrics.in-world", true),
+			file.getBoolean("particles.enabled", true),
+			file.getLong("lyrics.lead-millis", 200),
+			(float) Math.max(3, Math.min(16, file.getDouble("lyrics.distance", 6.5))),
+			(float) Math.max(0.4, Math.min(4, file.getDouble("lyrics.scale", 1.5))),
+			Math.max(60, file.getInt("lyrics.line-width", 110)),
+			file.getBoolean("lyrics.glow", true)
+		);
 		return MusicConfig.from(file, gameDirectory, configDirectory);
 	}
 
@@ -134,6 +146,11 @@ public final class MusicRuntime implements AutoCloseable {
 
 	public MusicActions actions() {
 		return actions;
+	}
+
+	/** Take a player's floating lyrics down at once; they switched them off. */
+	public void clearLyrics(UUID player) {
+		stage.clear(player);
 	}
 
 	public ChatPrompts prompts() {
@@ -277,6 +294,7 @@ public final class MusicRuntime implements AutoCloseable {
 
 	public void playerLeft(ServerPlayer player) {
 		engine.playerLeft(player.getUUID());
+		stage.forget(player.getUUID());
 		bossBars.forget(player);
 		menu.forget(player.getUUID());
 
@@ -288,6 +306,7 @@ public final class MusicRuntime implements AutoCloseable {
 	/** Call once per server tick, on the server thread. */
 	public void tick() {
 		ticks++;
+		stage.tick(stageSettings);
 
 		// five times a second, so a scrolling title moves smoothly; the game only
 		// sends a boss bar what changed, so a still bar costs nothing
@@ -311,6 +330,7 @@ public final class MusicRuntime implements AutoCloseable {
 	@Override
 	public void close() {
 		MusicVoiceBridge.detach(engine);
+		stage.clear();
 		menu.closeAll();
 		bossBars.close();
 		engine.close();

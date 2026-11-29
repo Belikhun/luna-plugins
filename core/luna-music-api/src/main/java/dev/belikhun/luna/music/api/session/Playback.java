@@ -2,6 +2,7 @@ package dev.belikhun.luna.music.api.session;
 
 import dev.belikhun.luna.music.api.audio.AudioFrames;
 import dev.belikhun.luna.music.api.audio.PcmDecoder;
+import dev.belikhun.luna.music.api.lyrics.Lyrics;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -20,6 +21,8 @@ public final class Playback {
 	private final PcmDecoder decoder;
 	private final AtomicBoolean ended = new AtomicBoolean();
 	private volatile long frames;
+	private volatile Lyrics lyrics;
+	private volatile long lyricsOffsetMillis;
 
 	public Playback(long token, TrackRequest request, PcmDecoder decoder) {
 		this.token = token;
@@ -46,6 +49,29 @@ public final class Playback {
 
 	public long elapsedSeconds() {
 		return frames * AudioFrames.FRAME_MILLIS / 1000L;
+	}
+
+	/** Exact position: every frame sent is 20 ms, so pauses and stalls cannot skew it. */
+	public long elapsedMillis() {
+		return frames * AudioFrames.FRAME_MILLIS;
+	}
+
+	/** Null until found, and for good when the track has none. */
+	public Lyrics lyrics() {
+		return lyrics;
+	}
+
+	public void lyrics(Lyrics lyrics) {
+		this.lyrics = lyrics;
+	}
+
+	/** Shift applied to the lyrics' clock, for an upload whose timing is off. Positive shows lines later. */
+	public long lyricsOffsetMillis() {
+		return lyricsOffsetMillis;
+	}
+
+	public void lyricsOffsetMillis(long offset) {
+		this.lyricsOffsetMillis = offset;
 	}
 
 	/** True exactly once: whoever wins reports the end. */

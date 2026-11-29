@@ -1,6 +1,7 @@
 package dev.belikhun.luna.music.mc;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -89,6 +90,18 @@ public final class MusicCommands {
 				.executes(context -> run(context, rt -> rt.actions().listen(context.getSource(), true))))
 			.then(Commands.literal("off")
 				.executes(context -> run(context, rt -> rt.actions().listen(context.getSource(), false))))
+			.then(Commands.literal("lyrics")
+				.executes(context -> run(context, rt -> rt.actions().lyrics(context.getSource(), null)))
+				.then(Commands.literal("on")
+					.executes(context -> run(context, rt -> rt.actions().lyrics(context.getSource(), true))))
+				.then(Commands.literal("off")
+					.executes(context -> run(context, rt -> rt.actions().lyrics(context.getSource(), false))))
+				.then(Commands.literal("offset")
+					.then(Commands.argument("seconds", DoubleArgumentType.doubleArg(-60, 60))
+						.executes(context -> run(context, rt -> rt.actions().lyricsOffset(
+							context.getSource(),
+							DoubleArgumentType.getDouble(context, "seconds")
+						))))))
 			.then(Commands.literal("playnext")
 				.requires(this::isAdmin)
 				.then(Commands.argument("track", StringArgumentType.greedyString())

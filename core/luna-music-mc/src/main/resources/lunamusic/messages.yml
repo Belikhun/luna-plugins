@@ -18,6 +18,7 @@ help:
   - "<yellow>/music skip</yellow> <gray>bỏ qua (bài của bạn) hoặc bỏ phiếu bỏ qua</gray>"
   - "<yellow>/music queue</yellow> <gray>xem hàng chờ</gray> · <yellow>/music remove <số></yellow> <gray>xoá bài của bạn</gray>"
   - "<yellow>/music on</yellow> · <yellow>/music off</yellow> <gray>bật hoặc tắt nhạc cho riêng bạn</gray>"
+  - "<yellow>/music lyrics</yellow> <gray>bật hoặc tắt lời bài hát và hiệu ứng quanh bạn</gray>"
   - "<gray>Trong một nhóm voice, nhóm có hàng chờ riêng; ngoài nhóm là {server}.</gray>"
 help-admin:
   - "<gold>Quản trị:</gold> <yellow>/music playnext <bài></yellow> <gray>phát ngay sau bài này</gray> · <yellow>/music pause</yellow> · <yellow>/music resume</yellow> · <yellow>/music stop</yellow> · <yellow>/music volume <0-200></yellow> · <yellow>/music reload</yellow>"
@@ -85,6 +86,19 @@ listen:
   off: "<gray>Đã tắt nhạc cho riêng bạn.</gray> <click:run_command:'/music on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
   already-on: "<gray>Nhạc đang bật rồi.</gray>"
   already-off: "<gray>Nhạc đang tắt rồi.</gray>"
+
+lyrics:
+  on: "<green>Đã bật lời bài hát quanh bạn.</green>"
+  off: "<gray>Đã tắt lời bài hát và hiệu ứng.</gray> <click:run_command:'/music lyrics on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
+  offset: "<gray>Đã lệch lời bài hát <white>{seconds}</white> giây.</gray>"
+  none: "<yellow>Bài đang phát không có lời.</yellow>"
+  # how the words of a floating line look: already sung, being sung, still to come
+  style:
+    sung: "<#e9d5ff>"
+    current: "<#ffffff>"
+    pending: "<#6d5f8f>"
+    # the tint of the glow behind a line
+    glow: "<#c084fc>"
 
 voice:
   no-server: "<yellow>Voice chat chưa chạy trên máy chủ này, chưa ai nghe được nhạc.</yellow>"

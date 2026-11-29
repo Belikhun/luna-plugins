@@ -6,6 +6,7 @@ import de.maxhenkel.voicechat.api.VoicechatServerApi;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.music.api.audio.PcmDecoder;
 import dev.belikhun.luna.music.api.cache.AudioCache;
+import dev.belikhun.luna.music.api.lyrics.LyricsService;
 import dev.belikhun.luna.music.api.model.RemoveResult;
 import dev.belikhun.luna.music.api.model.RequestResult;
 import dev.belikhun.luna.music.api.model.Requester;
@@ -76,6 +77,8 @@ public final class MusicEngine implements AutoCloseable {
 	private final Map<String, Long> lastRequestAt = new HashMap<>();
 	private final AtomicLong tokens = new AtomicLong();
 	private final ListenerPrefs prefs;
+	private final ListenerPrefs lyricsPrefs;
+	private final LyricsService lyrics;
 	private final RequestLog history;
 	private final FramePump pump;
 
@@ -96,6 +99,8 @@ public final class MusicEngine implements AutoCloseable {
 		this.control = Executors.newSingleThreadScheduledExecutor(threads("luna-music-control"));
 		this.work = Executors.newFixedThreadPool(3, threads("luna-music-work"));
 		this.prefs = new ListenerPrefs(dataDirectory.resolve("listeners.json"), config.listeningByDefault());
+		this.lyricsPrefs = new ListenerPrefs(dataDirectory.resolve("lyrics.json"), config.lyricsByDefault());
+		this.lyrics = new LyricsService(logger, config, work);
 		this.history = new RequestLog(dataDirectory.resolve("history.ndjson"));
 		apply(config);
 		this.pump = new FramePump(sessions::values, this::onPlaybackEnded, config.maxLiveSeconds());
@@ -109,6 +114,8 @@ public final class MusicEngine implements AutoCloseable {
 		this.resolver = new TrackResolver(ytDlp, library);
 		this.cache = new AudioCache(next, ytDlp, work);
 		this.prefs.listeningByDefault(next.listeningByDefault());
+		this.lyricsPrefs.listeningByDefault(next.lyricsByDefault());
+		this.lyrics.config(next);
 	}
 
 	/** Swap in a new config. Playing tracks keep going; the live-stream cap applies from the next start. */
@@ -232,6 +239,35 @@ public final class MusicEngine implements AutoCloseable {
 		}
 
 		return changed;
+	}
+
+	/** Whether a player wants the in-world lyrics and particles. */
+	public boolean lyricsVisible(UUID player) {
+		return lyricsPrefs.listening(player);
+	}
+
+	/** @return whether it changed */
+	public boolean setLyricsVisible(UUID player, boolean visible) {
+		return lyricsPrefs.setListening(player, visible);
+	}
+
+	/**
+	 * Shift the playing track's lyrics, for an upload whose timing is off.
+	 *
+	 * @return whether a track with lyrics is playing to shift
+	 */
+	public CompletableFuture<Boolean> lyricsOffset(SessionKey key, long offsetMillis) {
+		return CompletableFuture.supplyAsync(() -> {
+			MusicSession session = sessions.get(key);
+			Playback playback = session == null ? null : session.playback();
+
+			if (playback == null || playback.lyrics() == null) {
+				return false;
+			}
+
+			playback.lyricsOffsetMillis(offsetMillis);
+			return true;
+		}, control);
 	}
 
 	// ----- reading -----
@@ -410,6 +446,8 @@ public final class MusicEngine implements AutoCloseable {
 		}
 
 		history.record("queued", key, request, "");
+		// asked now so the answer is on disk long before the track starts
+		lyrics.find(track);
 
 		if (!session.active()) {
 			advance(session);
@@ -418,10 +456,7 @@ public final class MusicEngine implements AutoCloseable {
 		}
 
 		int position = session.queue().positionOf(request.id());
-
-		if (position == 1) {
-			prefetch(session);
-		}
+		prepareStandby(session);
 
 		events.queued(key, request, position);
 		return RequestResult.queued(key, request, position);
@@ -531,6 +566,7 @@ public final class MusicEngine implements AutoCloseable {
 			}
 
 			session.queue().remove(target.id());
+			prepareStandby(session);
 			history.record("removed", key, target, requester.name());
 			events.trackRemoved(key, target, requester);
 			return new RemoveResult(RemoveResult.Outcome.REMOVED, target);
@@ -598,6 +634,7 @@ public final class MusicEngine implements AutoCloseable {
 		TrackRequest next = session.queue().poll();
 
 		if (next == null) {
+			discardStandby(session);
 			session.loading(null, 0);
 			SessionChannel channel = session.channel();
 
@@ -610,6 +647,23 @@ public final class MusicEngine implements AutoCloseable {
 			events.sessionIdle(session.key());
 			return;
 		}
+
+		PcmDecoder ready = session.standbyDecoder();
+		boolean standbyIsNext = session.standbyRequest() != null && session.standbyRequest().id().equals(next.id());
+
+		if (standbyIsNext && ready != null) {
+			// the gapless path: the decoder has been open and primed for a while
+			long token = session.standbyToken();
+			session.standby(null, 0, null);
+			session.loading(next, token);
+			begin(session, next, token, ready);
+			refresh();
+			return;
+		}
+
+		// not ready (or the queue changed under it): its download is shared with
+		// the load below through the cache, so only the half-open decoder is lost
+		discardStandby(session);
 
 		long token = tokens.incrementAndGet();
 		session.loading(next, token);
@@ -701,13 +755,19 @@ public final class MusicEngine implements AutoCloseable {
 			return;
 		}
 
+		begin(session, request, token, decoder);
+	}
+
+	/** Make a primed decoder the session's playback. Control thread only. */
+	private void begin(MusicSession session, TrackRequest request, long token, PcmDecoder decoder) {
 		Playback playback = new Playback(token, request, decoder);
 		session.playback(playback);
 		session.loading(null, 0);
 		session.vote(new SkipVote(token));
 		history.record("started", session.key(), request, "");
+		lyrics.find(request.track()).thenAccept(found -> playback.lyrics(found.orElse(null)));
 		events.trackStarted(session.snapshot(config.skipRatio()), request);
-		prefetch(session);
+		prepareStandby(session);
 	}
 
 	/** Called by the pump when a playback runs out. */
@@ -722,15 +782,64 @@ public final class MusicEngine implements AutoCloseable {
 		});
 	}
 
-	/** Start downloading whatever plays next, so it starts without a wait. */
-	private void prefetch(MusicSession session) {
+	/**
+	 * Get whatever plays next ready to start on the frame the current track ends:
+	 * downloaded, its decoder open and primed. A primed decoder sits blocked on
+	 * its own small buffer, so waiting costs nothing. Called after anything that
+	 * can change the head of the queue. Control thread only.
+	 */
+	private void prepareStandby(MusicSession session) {
 		TrackRequest next = session.queue().peek();
+		TrackRequest current = session.standbyRequest();
 
-		if (next == null || next.track().live() || cache.has(next.track())) {
+		if (next != null && current != null && current.id().equals(next.id())) {
 			return;
 		}
 
-		cache.fetch(next.track()).exceptionally(error -> null);
+		discardStandby(session);
+
+		// only behind something that is playing: an idle session starts its head at once anyway,
+		// and a live stream opened early would start from stale audio
+		if (next == null || next.track().live() || session.playback() == null) {
+			return;
+		}
+
+		long token = tokens.incrementAndGet();
+		MusicConfig settings = config;
+		session.standby(next, token, null);
+
+		cache.fetch(next.track())
+			.thenApplyAsync(path -> openFile(settings, path), work)
+			.thenApplyAsync(MusicEngine::prime, work)
+			.whenCompleteAsync((decoder, error) -> {
+				boolean stale = session.standbyToken() != token;
+				boolean usable = error == null && decoder != null && decoder.primed()
+					&& !(decoder.finished() && !decoder.producedAudio());
+
+				if (stale || !usable) {
+					if (decoder != null) {
+						decoder.close();
+					}
+
+					if (!stale) {
+						// leave it to the normal load, which reports the failure properly
+						session.standby(null, 0, null);
+					}
+
+					return;
+				}
+
+				session.standby(next, token, decoder);
+			}, control);
+	}
+
+	private static void discardStandby(MusicSession session) {
+		PcmDecoder decoder = session.standbyDecoder();
+		session.standby(null, 0, null);
+
+		if (decoder != null) {
+			decoder.close();
+		}
 	}
 
 	private static TrackRequest currentOf(MusicSession session) {
@@ -789,6 +898,7 @@ public final class MusicEngine implements AutoCloseable {
 	private void drop(MusicSession session) {
 		sessions.remove(session.key());
 		session.queue().clear();
+		discardStandby(session);
 		session.loading(null, 0);
 		Playback playback = session.playback();
 
@@ -893,8 +1003,9 @@ public final class MusicEngine implements AutoCloseable {
 			}
 		}
 
-		if (refreshCount % 60 == 0) {
+		if (refreshCount % 600 == 30) {
 			cache.evict(Set.of());
+			lyrics.evict();
 		}
 	}
 

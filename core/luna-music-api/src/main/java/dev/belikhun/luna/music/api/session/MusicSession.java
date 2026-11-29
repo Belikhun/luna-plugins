@@ -1,6 +1,8 @@
 package dev.belikhun.luna.music.api.session;
 
 import dev.belikhun.luna.music.api.audio.AudioFrames;
+import dev.belikhun.luna.music.api.audio.AudioMeter;
+import dev.belikhun.luna.music.api.audio.PcmDecoder;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 import dev.belikhun.luna.music.api.voice.SessionChannel;
 
@@ -17,6 +19,7 @@ import java.util.UUID;
 public final class MusicSession {
 	private final SessionKey key;
 	private final FairQueue queue = new FairQueue();
+	private final AudioMeter meter = new AudioMeter();
 
 	private volatile String label;
 	private volatile Playback playback;
@@ -27,6 +30,9 @@ public final class MusicSession {
 	private volatile Set<UUID> listeners = Set.of();
 	private volatile SessionChannel channel;
 	private volatile SkipVote vote;
+	private TrackRequest standbyRequest;
+	private long standbyToken;
+	private PcmDecoder standbyDecoder;
 	private long idleSinceMillis;
 
 	public MusicSession(SessionKey key, String label, int volume) {
@@ -113,6 +119,33 @@ public final class MusicSession {
 		this.vote = vote;
 	}
 
+	/**
+	 * The next track's decoder, opened and primed while the current one plays,
+	 * so the handover costs a frame instead of an ffmpeg start-up. Control
+	 * thread only.
+	 */
+	public TrackRequest standbyRequest() {
+		return standbyRequest;
+	}
+
+	public long standbyToken() {
+		return standbyToken;
+	}
+
+	public PcmDecoder standbyDecoder() {
+		return standbyDecoder;
+	}
+
+	public void standby(TrackRequest request, long token, PcmDecoder decoder) {
+		this.standbyRequest = request;
+		this.standbyToken = token;
+		this.standbyDecoder = decoder;
+	}
+
+	public AudioMeter meter() {
+		return meter;
+	}
+
 	public long idleSinceMillis() {
 		return idleSinceMillis;
 	}
@@ -141,6 +174,8 @@ public final class MusicSession {
 		}
 
 		current.advance();
+		// measured before the volume: visuals follow the music, not the slider
+		meter.process(frame);
 		AudioFrames.gain(frame, volume);
 		return frame;
 	}
@@ -174,7 +209,12 @@ public final class MusicSession {
 			heard,
 			volume,
 			votes,
-			SkipVote.required(heard.size(), skipRatio)
+			SkipVote.required(heard.size(), skipRatio),
+			current != null ? current.elapsedMillis() + current.lyricsOffsetMillis() : 0,
+			current != null ? current.lyrics() : null,
+			state == SessionSnapshot.State.PLAYING ? meter.level() : 0f,
+			meter.beats(),
+			meter.beatStrength()
 		);
 	}
 }

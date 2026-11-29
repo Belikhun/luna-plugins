@@ -1,5 +1,6 @@
 package dev.belikhun.luna.music.api.session;
 
+import dev.belikhun.luna.music.api.lyrics.Lyrics;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 
 import java.util.List;
@@ -11,6 +12,11 @@ import java.util.UUID;
  *
  * @param current what is playing, or loading; null when idle
  * @param listeners who hears this session now
+ * @param lyricsMillis the position on the lyrics' clock: elapsed time with the offset applied
+ * @param lyrics the playing track's lyrics, null when it has none (or they are still being fetched)
+ * @param level how loud the music is right now, 0 to 1
+ * @param beats a counter that goes up on every detected beat
+ * @param beatStrength how hard the last beat hit, 0 to 1
  */
 public record SessionSnapshot(
 	SessionKey key,
@@ -22,7 +28,12 @@ public record SessionSnapshot(
 	Set<UUID> listeners,
 	int volume,
 	int votes,
-	int votesRequired
+	int votesRequired,
+	long lyricsMillis,
+	Lyrics lyrics,
+	float level,
+	int beats,
+	float beatStrength
 ) {
 	public enum State {
 		IDLE,

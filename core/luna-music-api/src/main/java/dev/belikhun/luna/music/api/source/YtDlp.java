@@ -207,7 +207,17 @@ public final class YtDlp {
 		String title = firstNonBlank(string(info, "fulltitle"), string(info, "title"));
 
 		long duration = number(info, "duration");
-		return new Track(Track.key(extractor, id), title, uploader, live ? 0 : duration, url, live, false);
+		return new Track(
+			Track.key(extractor, id),
+			title,
+			uploader,
+			live ? 0 : duration,
+			url,
+			live,
+			false,
+			string(info, "artist"),
+			string(info, "track")
+		);
 	}
 
 	private static String string(JsonObject object, String key) {

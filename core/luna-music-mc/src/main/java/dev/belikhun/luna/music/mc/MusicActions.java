@@ -284,6 +284,47 @@ public final class MusicActions {
 		}
 	}
 
+	/**
+	 * Switch the in-world lyrics and particles for the player.
+	 *
+	 * @param visible null to flip whatever it is now
+	 */
+	public void lyrics(CommandSourceStack source, Boolean visible) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		boolean wanted = visible != null ? visible : !runtime.engine().lyricsVisible(player.getUUID());
+		runtime.engine().setLyricsVisible(player.getUUID(), wanted);
+
+		if (!wanted) {
+			runtime.clearLyrics(player.getUUID());
+		}
+
+		source.sendSystemMessage(messages().chat(wanted ? "lyrics.on" : "lyrics.off", null));
+	}
+
+	/** Shift the playing track's lyrics by a number of seconds, for everyone hearing it. */
+	public void lyricsOffset(CommandSourceStack source, double seconds) {
+		SessionKey key = runtime.contextOf(source);
+		Requester requester = runtime.requester(source);
+		SessionSnapshot snapshot = runtime.engine().snapshot(key).orElse(null);
+		boolean own = snapshot != null && snapshot.current() != null && snapshot.current().requestedBy(requester);
+
+		if (!requester.admin() && !own) {
+			source.sendSystemMessage(messages().chat("no-permission", null));
+			return;
+		}
+
+		runtime.engine().lyricsOffset(key, Math.round(seconds * 1000)).whenComplete((done, error) -> {
+			boolean ok = error == null && Boolean.TRUE.equals(done);
+			runtime.send(source, messages().chat(ok ? "lyrics.offset" : "lyrics.none", MusicMessages.Args.of("seconds", seconds)));
+		});
+	}
+
 	public void pause(CommandSourceStack source, boolean paused) {
 		SessionKey key = runtime.contextOf(source);
 		MusicMessages.Args args = MusicMessages.Args.of().mini("session", runtime.sessionLabel(key));

@@ -17,7 +17,7 @@ class FairQueueTest {
 	private static final Requester CAROL = new Requester(UUID.randomUUID(), "carol", false);
 
 	private static TrackRequest request(Requester requester, String title) {
-		return TrackRequest.of(new Track("test:" + title, title, "", 60, "https://example.invalid/" + title, false, false), requester);
+		return TrackRequest.of(new Track("test:" + title, title, "", 60, "https://example.invalid/" + title, false, false, "", ""), requester);
 	}
 
 	private static List<String> drain(FairQueue queue) {

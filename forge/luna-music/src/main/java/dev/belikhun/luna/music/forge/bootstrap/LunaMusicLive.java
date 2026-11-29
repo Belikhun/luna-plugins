@@ -63,6 +63,35 @@ public final class LunaMusicLive {
 		return server.submit(() -> start(server)).get(60, TimeUnit.SECONDS);
 	}
 
+	/**
+	 * Shut this copy down so a newer one can be injected over it. Its classes
+	 * stay loaded and its listeners stay registered, but every one of them
+	 * checks {@link #runtime} first, so they go quiet; the newer copy's commands
+	 * replace this one's in the dispatcher, node by node.
+	 *
+	 * @return one line for the agent to print
+	 */
+	public static String eject() throws Exception {
+		MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+		MusicRuntime current = runtime;
+
+		if (current == null) {
+			return "nothing to eject";
+		}
+
+		runtime = null;
+
+		if (server == null) {
+			current.close();
+			return "ejected (no server)";
+		}
+
+		return server.submit(() -> {
+			current.close();
+			return "ejected";
+		}).get(60, TimeUnit.SECONDS);
+	}
+
 	private static String start(MinecraftServer server) {
 		LunaLogger logger = LunaLoggers.create("LunaMusic", true);
 

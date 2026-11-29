@@ -26,6 +26,8 @@ cache:
   # Downloaded audio, kept between plays. Relative to the server folder.
   directory: cache/lunamusic
   max-megabytes: 2048
+  # A download nobody has played for this many days is deleted.
+  max-age-days: 3
 
 library:
   # Audio files played with "file:<name>". Relative to config/lunamusic.
@@ -63,6 +65,37 @@ groups:
 listening:
   # Whether a player hears music until they switch it off.
   default: true
+
+lyrics:
+  # Look up synced lyrics for what plays.
+  enabled: true
+  # Whether a player sees them until they switch them off (/music lyrics).
+  default: true
+  # Float them in the world around each listener. Off keeps the lookup only.
+  in-world: true
+  # SimpMusic Lyrics: keyed by YouTube video id, so timed against the exact
+  # upload, often word by word. Public for personal, non-commercial use; it
+  # answers requests that identify as its own app, hence the user agent.
+  simpmusic:
+    enabled: true
+    url: "https://api-lyrics.simpmusic.org"
+    user-agent: "SimpMusicLyrics/1.0"
+  # LRCLIB, searched by title when SimpMusic has nothing with word timing.
+  url: "https://lrclib.net"
+  # An LRCLIB record must be within this many seconds of the track's length.
+  duration-tolerance-seconds: 3
+  # Lines appear this much ahead of the audio, which takes a moment to reach ears.
+  lead-millis: 200
+  # Blocks from the player, text size, and pixels before a line wraps.
+  distance: 6.5
+  scale: 1.5
+  line-width: 110
+  # A faint tinted copy behind each line, for a soft glow.
+  glow: true
+
+particles:
+  # Sparks on the beat and drifting petals, for players with lyrics on.
+  enabled: true
 
 bossbar:
   enabled: true

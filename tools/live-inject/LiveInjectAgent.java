@@ -31,11 +31,12 @@ public final class LiveInjectAgent {
 		String outcome;
 
 		try {
+			String ejected = ejectPrevious(instrumentation, parts[1]);
 			ClassLoader game = gameLoader();
 			URLClassLoader loader = new URLClassLoader(new URL[] {Path.of(parts[0]).toUri().toURL()}, game);
 			Class<?> entry = Class.forName(parts[1], true, loader);
 			Method method = entry.getMethod(parts[2]);
-			outcome = String.valueOf(method.invoke(null));
+			outcome = String.valueOf(method.invoke(null)) + (ejected.isEmpty() ? "" : " (previous copy: " + ejected + ")");
 		} catch (Throwable throwable) {
 			StringWriter trace = new StringWriter();
 			throwable.printStackTrace(new PrintWriter(trace));
@@ -47,6 +48,65 @@ public final class LiveInjectAgent {
 		} catch (Exception ignored) {
 			System.err.println("[live-inject] " + outcome);
 		}
+	}
+
+	/**
+	 * Shut down copies of the entry class left by earlier injections, so two do
+	 * not run side by side. A copy is asked through its own static eject(); the
+	 * first luna-music build had none, so for that one its runtime field is
+	 * closed directly, on the server thread, and cleared.
+	 */
+	private static String ejectPrevious(Instrumentation instrumentation, String entryName) {
+		StringBuilder report = new StringBuilder();
+
+		for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+			if (!loaded.getName().equals(entryName)) {
+				continue;
+			}
+
+			try {
+				String result;
+
+				try {
+					result = String.valueOf(loaded.getMethod("eject").invoke(null));
+				} catch (NoSuchMethodException legacy) {
+					result = ejectLegacy(loaded);
+				}
+
+				report.append(report.length() == 0 ? "" : ", ").append(result);
+			} catch (Throwable throwable) {
+				report.append(report.length() == 0 ? "" : ", ").append("eject failed: ").append(throwable);
+			}
+		}
+
+		return report.toString();
+	}
+
+	private static String ejectLegacy(Class<?> entry) throws Exception {
+		java.lang.reflect.Field field = entry.getDeclaredField("runtime");
+		field.setAccessible(true);
+		Object runtime = field.get(null);
+
+		if (runtime == null) {
+			return "nothing to eject";
+		}
+
+		field.set(null, null);
+
+		// the game server is an Executor; its close must run on the server thread
+		Class<?> hooks = Class.forName("net.minecraftforge.server.ServerLifecycleHooks", true, entry.getClassLoader());
+		java.util.concurrent.Executor server = (java.util.concurrent.Executor) hooks.getMethod("getCurrentServer").invoke(null);
+		Method close = runtime.getClass().getMethod("close");
+
+		java.util.concurrent.CompletableFuture.runAsync(() -> {
+			try {
+				close.invoke(runtime);
+			} catch (ReflectiveOperationException exception) {
+				throw new IllegalStateException(exception);
+			}
+		}, server).get(60, java.util.concurrent.TimeUnit.SECONDS);
+
+		return "ejected (legacy)";
 	}
 
 	private static ClassLoader gameLoader() {

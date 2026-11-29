@@ -1,0 +1,159 @@
+package dev.belikhun.luna.music.mc.compat;
+
+import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EntityType;
+import org.joml.Quaternionf;
+
+import java.util.List;
+
+/**
+ * One floating text that exists for a single player.
+ *
+ * The text display is a real entity object that is never added to the world:
+ * it only lends its id and its synced data, and the packets built from it go
+ * to one connection. Nobody else sees it, nothing ticks it, and nothing is
+ * saved.
+ *
+ * Its state is set through the entity's own save format rather than its
+ * setters, which are private: the format is the one commands use, so it is
+ * the stable way to say "see through blocks, full brightness, this
+ * transformation, interpolate over N ticks". Setting {@code start_interpolation}
+ * is always sent, even unchanged, because the game marks it dirty by force;
+ * that is what makes every {@link #animate} begin a fresh interpolation from
+ * wherever the client has got to.
+ *
+ * This is the 1.20-1.21 form. Later lines changed the spawn packet and the text
+ * format, and supply their own class under this name.
+ */
+public final class LyricDisplay {
+	/**
+	 * Where a display is at one moment, relative to its fixed anchor.
+	 *
+	 * @param yawDegrees turn about the vertical axis, after billboarding: a slight 3D lean
+	 * @param rollDegrees tilt in the screen plane
+	 * @param opacity 4 (invisible) to 255; the client treats 0-3 as fully opaque, so 4 is the floor
+	 */
+	public record Frame(Component text, float x, float y, float z, float yawDegrees, float rollDegrees, float scale, int opacity) {
+	}
+
+	private final ServerPlayer viewer;
+	private final Display.TextDisplay entity;
+	private final double anchorX;
+	private final double anchorY;
+	private final double anchorZ;
+	private final int lineWidth;
+
+	private LyricDisplay(ServerPlayer viewer, Display.TextDisplay entity, double x, double y, double z, int lineWidth) {
+		this.viewer = viewer;
+		this.entity = entity;
+		this.anchorX = x;
+		this.anchorY = y;
+		this.anchorZ = z;
+		this.lineWidth = lineWidth;
+	}
+
+	/**
+	 * Show a text to one player at a point in their world.
+	 *
+	 * @param lineWidth pixels before the text wraps
+	 */
+	public static LyricDisplay spawn(ServerPlayer viewer, double x, double y, double z, int lineWidth, Frame first) {
+		Display.TextDisplay entity = new Display.TextDisplay(EntityType.TEXT_DISPLAY, viewer.serverLevel());
+		LyricDisplay display = new LyricDisplay(viewer, entity, x, y, z, lineWidth);
+		entity.load(display.tag(first, 0));
+
+		viewer.connection.send(new ClientboundAddEntityPacket(entity));
+
+		List<SynchedEntityData.DataValue<?>> all = entity.getEntityData().getNonDefaultValues();
+
+		if (all != null) {
+			viewer.connection.send(new ClientboundSetEntityDataPacket(entity.getId(), all));
+		}
+
+		// everything is on its way; what changes from here is sent as a difference
+		entity.getEntityData().packDirty();
+		return display;
+	}
+
+	/** Move to a frame over a number of ticks, starting from wherever the client is now. */
+	public void animate(Frame target, int ticks) {
+		entity.load(tag(target, Math.max(1, ticks)));
+
+		List<SynchedEntityData.DataValue<?>> changed = entity.getEntityData().packDirty();
+
+		if (changed != null && !changed.isEmpty()) {
+			viewer.connection.send(new ClientboundSetEntityDataPacket(entity.getId(), changed));
+		}
+	}
+
+	public void remove() {
+		viewer.connection.send(new ClientboundRemoveEntitiesPacket(entity.getId()));
+	}
+
+	public ServerPlayer viewer() {
+		return viewer;
+	}
+
+	private CompoundTag tag(Frame frame, int ticks) {
+		CompoundTag tag = new CompoundTag();
+
+		// load() reads the position too, and a missing one reads as the origin
+		ListTag position = new ListTag();
+		position.add(DoubleTag.valueOf(anchorX));
+		position.add(DoubleTag.valueOf(anchorY));
+		position.add(DoubleTag.valueOf(anchorZ));
+		tag.put("Pos", position);
+
+		tag.putString("billboard", "center");
+		tag.putString("alignment", "center");
+		tag.putBoolean("see_through", true);
+		tag.putBoolean("shadow", true);
+		tag.putInt("background", 0);
+		tag.putInt("line_width", lineWidth);
+		tag.putFloat("view_range", 1.0f);
+
+		CompoundTag brightness = new CompoundTag();
+		brightness.putInt("sky", 15);
+		brightness.putInt("block", 15);
+		tag.put("brightness", brightness);
+
+		tag.putString("text", Component.Serializer.toJson(frame.text()));
+		tag.put("text_opacity", ByteTag.valueOf((byte) Math.max(4, Math.min(255, frame.opacity()))));
+
+		Quaternionf rotation = new Quaternionf()
+			.rotateY((float) Math.toRadians(frame.yawDegrees()))
+			.rotateZ((float) Math.toRadians(frame.rollDegrees()));
+
+		CompoundTag transformation = new CompoundTag();
+		transformation.put("translation", floats(frame.x(), frame.y(), frame.z()));
+		transformation.put("left_rotation", floats(rotation.x, rotation.y, rotation.z, rotation.w));
+		transformation.put("scale", floats(frame.scale(), frame.scale(), frame.scale()));
+		transformation.put("right_rotation", floats(0f, 0f, 0f, 1f));
+		tag.put("transformation", transformation);
+
+		tag.putInt("interpolation_duration", ticks);
+		tag.putInt("start_interpolation", 0);
+		return tag;
+	}
+
+	private static ListTag floats(float... values) {
+		ListTag list = new ListTag();
+
+		for (float value : values) {
+			list.add(FloatTag.valueOf(value));
+		}
+
+		return list;
+	}
+}

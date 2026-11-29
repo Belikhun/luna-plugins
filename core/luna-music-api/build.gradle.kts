@@ -11,4 +11,6 @@ dependencies {
 	compileOnly("com.google.code.gson:gson:2.10.1")
 	testImplementation(project(":luna-core-api"))
 	testImplementation("com.google.code.gson:gson:2.10.1")
+	// luna-core finds its YAML reader by reflection; the platforms embed it, a test run does not
+	testRuntimeOnly("org.yaml:snakeyaml:2.2")
 }

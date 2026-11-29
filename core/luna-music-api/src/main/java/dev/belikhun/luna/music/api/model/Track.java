@@ -13,6 +13,9 @@ import java.util.Locale;
  * @param url what yt-dlp is handed to fetch it, or the absolute path of a local file
  * @param live whether it has no end
  * @param local whether {@link #url} is a file on this machine rather than something to fetch
+ * @param artist the performer as the source tags it, blank when it only has a free-form title;
+ *               what a lyrics lookup prefers over guessing from the title
+ * @param song the song's own name as the source tags it, blank likewise
  */
 public record Track(
 	String key,
@@ -21,11 +24,15 @@ public record Track(
 	long durationSeconds,
 	String url,
 	boolean live,
-	boolean local
+	boolean local,
+	String artist,
+	String song
 ) {
 	public Track {
 		title = title == null || title.isBlank() ? url : title.strip();
 		uploader = uploader == null ? "" : uploader.strip();
+		artist = artist == null ? "" : artist.strip();
+		song = song == null ? "" : song.strip();
 		durationSeconds = Math.max(0, durationSeconds);
 	}
 

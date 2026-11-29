@@ -1,7 +1,10 @@
 package dev.belikhun.luna.music.mc.compat;
 
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 
 /**
@@ -15,5 +18,15 @@ public final class MusicCompat {
 
 	public static ServerBossEvent bossEvent(Component name) {
 		return new ServerBossEvent(name, BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+	}
+
+	/**
+	 * Show particles to one player only: a packet, not a world event.
+	 *
+	 * @param spread how far from the point each particle may start, per axis
+	 * @param count 0 makes the three spread values a direction or a colour instead, as the game defines per particle
+	 */
+	public static void particles(ServerPlayer viewer, ParticleOptions particle, double x, double y, double z, float spreadX, float spreadY, float spreadZ, float speed, int count) {
+		viewer.connection.send(new ClientboundLevelParticlesPacket(particle, false, x, y, z, spreadX, spreadY, spreadZ, speed, count));
 	}
 }

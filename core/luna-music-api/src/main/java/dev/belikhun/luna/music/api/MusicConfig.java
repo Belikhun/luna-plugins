@@ -24,6 +24,7 @@ public record MusicConfig(
 	String maxFileSize,
 	Path cacheDirectory,
 	long cacheMaxBytes,
+	long cacheMaxAgeSeconds,
 	Path libraryDirectory,
 	int bitrate,
 	int volumePercent,
@@ -37,7 +38,14 @@ public record MusicConfig(
 	double skipRatio,
 	long voteSeconds,
 	long groupIdleSeconds,
-	boolean listeningByDefault
+	boolean listeningByDefault,
+	boolean lyricsEnabled,
+	String lyricsUrl,
+	long lyricsToleranceSeconds,
+	boolean lyricsByDefault,
+	boolean simpMusicEnabled,
+	String simpMusicUrl,
+	String simpMusicAgent
 ) {
 	/**
 	 * @param gameDirectory the server root, which relative paths resolve against
@@ -59,6 +67,7 @@ public record MusicConfig(
 			file.getString("tools.max-file-size", "200M"),
 			cache,
 			Math.max(64L, file.getLong("cache.max-megabytes", 2048)) * 1024L * 1024L,
+			Math.max(1, file.getLong("cache.max-age-days", 3)) * 86_400L,
 			library,
 			clamp(file.getInt("audio.bitrate", 96_000), 16_000, 320_000),
 			clamp(file.getInt("audio.volume", 70), 0, 200),
@@ -72,7 +81,14 @@ public record MusicConfig(
 			Math.min(1.0, Math.max(0.0, file.getDouble("skip.vote-ratio", 0.5))),
 			Math.max(5, file.getLong("skip.vote-seconds", 30)),
 			Math.max(30, file.getLong("groups.idle-seconds", 300)),
-			file.getBoolean("listening.default", true)
+			file.getBoolean("listening.default", true),
+			file.getBoolean("lyrics.enabled", true),
+			file.getString("lyrics.url", "https://lrclib.net"),
+			Math.max(0, file.getLong("lyrics.duration-tolerance-seconds", 3)),
+			file.getBoolean("lyrics.default", true),
+			file.getBoolean("lyrics.simpmusic.enabled", true),
+			file.getString("lyrics.simpmusic.url", "https://api-lyrics.simpmusic.org"),
+			file.getString("lyrics.simpmusic.user-agent", "SimpMusicLyrics/1.0")
 		);
 	}
 
