@@ -1,0 +1,158 @@
+# Every line Luna Music shows a player. MiniMessage; {name} placeholders.
+prefix: "<#c084fc>♪</#c084fc> "
+
+session:
+  server: "Đài chung"
+  group: "nhóm <white>{group}</white>"
+  group-unnamed: "nhóm voice"
+
+not-ready: "<red>Luna Music chưa sẵn sàng.</red>"
+no-permission: "<red>Bạn không có quyền làm việc này.</red>"
+players-only: "<red>Lệnh này chỉ dành cho người chơi.</red>"
+
+help:
+  - "<#c084fc><b>Luna Music</b></#c084fc> <gray>· nhạc qua Simple Voice Chat</gray>"
+  - "<yellow>/music</yellow> <gray>mở bảng điều khiển</gray>"
+  - "<yellow>/music play <liên kết hoặc từ khoá></yellow> <gray>thêm một bài vào hàng chờ</gray>"
+  - "<yellow>/music search <từ khoá></yellow> <gray>tìm và chọn bài</gray>"
+  - "<yellow>/music skip</yellow> <gray>bỏ qua (bài của bạn) hoặc bỏ phiếu bỏ qua</gray>"
+  - "<yellow>/music queue</yellow> <gray>xem hàng chờ</gray> · <yellow>/music remove <số></yellow> <gray>xoá bài của bạn</gray>"
+  - "<yellow>/music on</yellow> · <yellow>/music off</yellow> <gray>bật hoặc tắt nhạc cho riêng bạn</gray>"
+  - "<gray>Trong một nhóm voice, nhóm có hàng chờ riêng; ngoài nhóm là {server}.</gray>"
+help-admin:
+  - "<gold>Quản trị:</gold> <yellow>/music playnext <bài></yellow> <gray>phát ngay sau bài này</gray> · <yellow>/music pause</yellow> · <yellow>/music resume</yellow> · <yellow>/music stop</yellow> · <yellow>/music volume <0-200></yellow> · <yellow>/music reload</yellow>"
+
+request:
+  resolving: "<gray>Đang tìm <white>{input}</white>…</gray>"
+  playing-now: "<green>Sắp phát</green> <white>{title}</white> <gray>trong {session}.</gray>"
+  queued: "<green>Đã thêm</green> <white>{title}</white> <gray>· vị trí <white>#{position}</white> trong {session}.</gray>"
+  not-found: "<red>Không tìm thấy bài nào:</red> <gray>{detail}</gray>"
+  too-long: "<red>Bài dài quá.</red> <gray>Tối đa {max}.</gray>"
+  live-disabled: "<red>Không được phát trực tiếp.</red>"
+  playlist: "<red>Đây là danh sách phát.</red> <gray>Hãy gửi liên kết của từng bài.</gray>"
+  pending-limit: "<red>Bạn đã có {max} bài đang chờ.</red> <gray>Đợi chúng phát đã nhé.</gray>"
+  cooldown: "<red>Chậm lại chút!</red> <gray>Thử lại sau {seconds} giây.</gray>"
+  duplicate: "<yellow>Bài này đã có trong {session} rồi.</yellow>"
+  queue-full: "<red>Hàng chờ đã đầy ({max} bài).</red>"
+  failed: "<red>Không lấy được bài:</red> <gray>{detail}</gray>"
+
+search:
+  searching: "<gray>Đang tìm <white>{query}</white>…</gray>"
+  header: "<#c084fc>Kết quả cho</#c084fc> <white>{query}</white> <gray>(nhấp để thêm)</gray>"
+  line: "<click:run_command:'/music play {url}'><hover:show_text:'<gray>Nhấp để thêm vào hàng chờ</gray>'><gray>{index}.</gray> <white>{title}</white> <gray>· {uploader} ·</gray> <#a78bfa>{duration}</#a78bfa></hover></click>"
+  empty: "<yellow>Không có kết quả cho</yellow> <white>{query}</white>."
+  failed: "<red>Tìm kiếm lỗi:</red> <gray>{detail}</gray>"
+
+library:
+  header: "<#c084fc>Thư viện</#c084fc> <gray>(nhấp để thêm)</gray>"
+  line: "<click:run_command:'/music play file:{name}'><hover:show_text:'<gray>Nhấp để thêm vào hàng chờ</gray>'><gray>•</gray> <white>{name}</white></hover></click>"
+  empty: "<yellow>Thư viện trống.</yellow> <gray>Thêm tệp vào config/lunamusic/library.</gray>"
+
+announce:
+  queued: "<white>{requester}</white> <gray>đã thêm</gray> <white>{title}</white> <gray>· #{position}</gray>"
+  now-playing: "<gray>Đang phát</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa> <gray>· {requester}</gray>  <click:run_command:'/music skip'><hover:show_text:'<gray>Bỏ qua hoặc bỏ phiếu bỏ qua</gray>'><yellow><u>[BỎ QUA]</u></yellow></hover></click> <click:run_command:'/music queue'><hover:show_text:'<gray>Xem hàng chờ</gray>'><aqua><u>[HÀNG CHỜ]</u></aqua></hover></click>"
+  failed: "<red>Không phát được</red> <white>{title}</white><gray>: {reason}. Chuyển bài.</gray>"
+  skipped: "<white>{by}</white> <gray>đã bỏ qua</gray> <white>{title}</white><gray>.</gray>"
+  skipped-vote: "<gray>Đã bỏ qua</gray> <white>{title}</white> <gray>theo phiếu bầu.</gray>"
+  vote: "<white>{voter}</white> <gray>muốn bỏ qua</gray> <white>{title}</white> <gray>({votes}/{required})</gray>  <click:run_command:'/music skip'><hover:show_text:'<gray>Bỏ phiếu</gray>'><yellow><u>[ĐỒNG Ý]</u></yellow></hover></click>"
+  removed: "<white>{by}</white> <gray>đã xoá</gray> <white>{title}</white> <gray>khỏi hàng chờ.</gray>"
+  stopped: "<white>{by}</white> <gray>đã dừng nhạc và xoá hàng chờ.</gray>"
+  idle: "<gray>Hết bài trong hàng chờ.</gray> <click:suggest_command:'/music play '><hover:show_text:'<gray>Thêm một bài</gray>'><yellow><u>[THÊM BÀI]</u></yellow></hover></click>"
+
+skip:
+  nothing: "<yellow>Không có bài nào đang phát.</yellow>"
+  already: "<yellow>Bạn đã bỏ phiếu rồi</yellow> <gray>({votes}/{required}).</gray>"
+  not-listening: "<yellow>Bạn đang không nghe {session}.</yellow>"
+  voted: "<gray>Đã ghi phiếu ({votes}/{required}).</gray>"
+
+remove:
+  removed: "<green>Đã xoá</green> <white>{title}</white><gray>.</gray>"
+  not-found: "<red>Không có bài ở vị trí đó.</red>"
+  not-yours: "<red>Bạn chỉ xoá được bài của mình.</red>"
+
+queue:
+  header: "<#c084fc><b>{session}</b></#c084fc> <gray>· {count} bài chờ · {total}</gray>"
+  now: "<gray>▶</gray> <white>{title}</white> <gray>·</gray> {time} <gray>· {requester}</gray>"
+  paused: "<gray>⏸</gray> <white>{title}</white> <gray>·</gray> {time} <gray>· {requester}</gray>"
+  loading: "<gray>…</gray> <white>{title}</white> <gray>· đang tải · {requester}</gray>"
+  line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa> <gray>· {requester}</gray>"
+  own-line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa> <gray>· {requester}</gray> <click:run_command:'/music remove {position}'><hover:show_text:'<gray>Xoá bài này</gray>'><red><u>[XOÁ]</u></red></hover></click>"
+  more: "<gray>… và {count} bài nữa.</gray>"
+  empty: "<gray>Không có gì đang phát.</gray> <click:suggest_command:'/music play '><yellow><u>[THÊM BÀI]</u></yellow></click>"
+
+listen:
+  on: "<green>Đã bật nhạc.</green> <gray>Chỉnh âm lượng ở mục Luna Music trong menu voice chat.</gray>"
+  off: "<gray>Đã tắt nhạc cho riêng bạn.</gray> <click:run_command:'/music on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
+  already-on: "<gray>Nhạc đang bật rồi.</gray>"
+  already-off: "<gray>Nhạc đang tắt rồi.</gray>"
+
+voice:
+  no-server: "<yellow>Voice chat chưa chạy trên máy chủ này, chưa ai nghe được nhạc.</yellow>"
+  not-installed: "<yellow>Bạn cần cài Simple Voice Chat để nghe nhạc.</yellow>"
+  not-connected: "<yellow>Voice chat của bạn chưa kết nối, bạn sẽ chưa nghe được nhạc.</yellow>"
+  disabled: "<yellow>Bạn đang tắt voice chat, hãy bật lại để nghe nhạc.</yellow>"
+  music-off: "<yellow>Bạn đang tắt nhạc.</yellow> <click:run_command:'/music on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
+
+admin:
+  paused: "<gray>Đã tạm dừng {session}.</gray>"
+  resumed: "<gray>Đã phát tiếp {session}.</gray>"
+  stopped: "<gray>Đã dừng {session}.</gray>"
+  volume: "<gray>Âm lượng {session}: <white>{volume}%</white>.</gray>"
+  reloaded: "<green>Đã tải lại cấu hình Luna Music.</green>"
+  nothing: "<yellow>{session} không phát gì.</yellow>"
+
+bossbar:
+  # {title} is the scrolling title and artist; the rest stays put.
+  playing: "<#c084fc>♪</#c084fc> <white>{title}</white> <dark_gray>·</dark_gray> <gray>{requester}</gray> <dark_gray>·</dark_gray> {time}{skip}"
+  live: "<#c084fc>♪</#c084fc> <white>{title}</white> <dark_gray>·</dark_gray> <red>● TRỰC TIẾP</red> <dark_gray>·</dark_gray> <gray>{requester}</gray> <dark_gray>·</dark_gray> {time}{skip}"
+  paused: "<#c084fc>⏸</#c084fc> <white>{title}</white> <dark_gray>·</dark_gray> <gray>{requester}</gray> <dark_gray>·</dark_gray> {time} <gold>TẠM DỪNG</gold>"
+  loading: "<#c084fc>♪</#c084fc> <gray>Đang tải</gray> <white>{title}</white> <dark_gray>·</dark_gray> <gray>{requester}</gray>"
+  # what {skip} becomes while a skip vote is open; empty otherwise
+  skip: " <dark_gray>·</dark_gray> <yellow>⏭ {votes}/{required}</yellow>"
+  # between the end of a scrolling title and its start
+  scroll-gap: "   •   "
+
+# {time} everywhere: elapsed bright, length dimmer
+time:
+  known: "<#e9d5ff>{elapsed}</#e9d5ff><dark_gray>/</dark_gray><#a78bfa>{duration}</#a78bfa>"
+  live: "<#e9d5ff>{elapsed}</#e9d5ff>"
+
+menu:
+  title: "Luna Music · {session}"
+  now-playing: "<#c084fc>{title}</#c084fc>"
+  now-playing-lore:
+    - "<gray>{uploader}</gray>"
+    - "{time}"
+    - "<gray>Yêu cầu bởi</gray> <white>{requester}</white>"
+  nothing: "<gray>Không có gì đang phát</gray>"
+  session: "<#c084fc>{session}</#c084fc>"
+  session-lore:
+    - "<gray>{listeners} người đang nghe</gray>"
+    - "<gray>{count} bài chờ · {total}</gray>"
+  entry: "<white>{title}</white>"
+  entry-lore:
+    - "<gray>#{position} ·</gray> <#a78bfa>{duration}</#a78bfa>"
+    - "<gray>Yêu cầu bởi</gray> <white>{requester}</white>"
+  entry-remove: "<red>Nhấp phải để xoá</red>"
+  add: "<green>Thêm bài</green>"
+  add-lore:
+    - "<gray>Nhập liên kết hoặc từ khoá vào khung chat</gray>"
+  add-prompt: "<#c084fc>Nhập liên kết hoặc từ khoá</#c084fc> <gray>vào khung chat (gõ</gray> <white>huy</white> <gray>để huỷ).</gray>"
+  skip: "<yellow>Bỏ qua</yellow>"
+  skip-lore:
+    - "<gray>Bài của bạn: bỏ qua ngay</gray>"
+    - "<gray>Bài người khác: bỏ phiếu ({votes}/{required})</gray>"
+  listen-on: "<green>Đang bật nhạc</green>"
+  listen-on-lore:
+    - "<gray>Nhấp để tắt cho riêng bạn</gray>"
+  listen-off: "<red>Đang tắt nhạc</red>"
+  listen-off-lore:
+    - "<gray>Nhấp để bật lại</gray>"
+  pause: "<gold>Tạm dừng</gold>"
+  resume: "<gold>Phát tiếp</gold>"
+  stop: "<red>Dừng và xoá hàng chờ</red>"
+  previous: "<gray>Trang trước</gray>"
+  next: "<gray>Trang sau</gray>"
+  library: "<aqua>Thư viện</aqua>"
+  library-lore:
+    - "<gray>Các tệp có sẵn trên máy chủ</gray>"

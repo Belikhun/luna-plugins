@@ -1,0 +1,126 @@
+package dev.belikhun.luna.music.mc;
+
+import dev.belikhun.luna.music.api.MusicListener;
+import dev.belikhun.luna.music.api.model.Requester;
+import dev.belikhun.luna.music.api.model.TrackRequest;
+import dev.belikhun.luna.music.api.session.SessionKey;
+import dev.belikhun.luna.music.api.session.SessionSnapshot;
+
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The engine's news, as chat lines to the people it concerns: whoever hears the
+ * session, and the requester of the track in question.
+ *
+ * The person who caused an event already got an answer to their command, so
+ * they are left out of its broadcast; a "you added X" and an "alice added X"
+ * for the same click is one line too many.
+ */
+final class MusicAnnouncer implements MusicListener {
+	private final MusicRuntime runtime;
+
+	MusicAnnouncer(MusicRuntime runtime) {
+		this.runtime = runtime;
+	}
+
+	private MusicMessages messages() {
+		return runtime.messages();
+	}
+
+	@Override
+	public void queued(SessionKey session, TrackRequest request, int position) {
+		if (position == 0) {
+			// it starts at once, and trackStarted is about to say so
+			return;
+		}
+
+		var line = messages().chat("announce.queued", MusicMessages.Args.of()
+			.text("requester", request.requester().name())
+			.text("title", request.track().title())
+			.text("position", position));
+		runtime.announceTo(othersHearing(session, request.requester()), line);
+	}
+
+	@Override
+	public void trackStarted(SessionSnapshot session, TrackRequest request) {
+		var line = messages().chat("announce.now-playing", MusicMessages.Args.of()
+			.text("title", request.track().title())
+			.text("duration", MusicFormat.duration(request.track()))
+			.text("requester", request.requester().name()));
+		runtime.announce(session.key(), request, line);
+	}
+
+	@Override
+	public void trackFailed(SessionKey session, TrackRequest request, String reason) {
+		var line = messages().chat("announce.failed", MusicMessages.Args.of()
+			.text("title", request.track().title())
+			.text("reason", reason));
+		runtime.announce(session, request, line);
+	}
+
+	@Override
+	public void trackSkipped(SessionKey session, TrackRequest request, Requester by, boolean byVote) {
+		var line = byVote
+			? messages().chat("announce.skipped-vote", MusicMessages.Args.of("title", request.track().title()))
+			: messages().chat("announce.skipped", MusicMessages.Args.of()
+				.text("by", by.name())
+				.text("title", request.track().title()));
+		runtime.announce(session, request, line);
+	}
+
+	@Override
+	public void trackRemoved(SessionKey session, TrackRequest request, Requester by) {
+		if (request.requestedBy(by)) {
+			return;
+		}
+
+		// an admin took somebody's request out; that somebody should know
+		if (request.requester().id() != null) {
+			runtime.send(request.requester().id(), messages().chat("announce.removed", MusicMessages.Args.of()
+				.text("by", by.name())
+				.text("title", request.track().title())));
+		}
+	}
+
+	@Override
+	public void voteCounted(SessionKey session, TrackRequest request, Requester voter, int votes, int required) {
+		var line = messages().chat("announce.vote", MusicMessages.Args.of()
+			.text("voter", voter.name())
+			.text("title", request.track().title())
+			.text("votes", votes)
+			.text("required", required));
+		runtime.announceTo(othersHearing(session, voter), line);
+	}
+
+	@Override
+	public void sessionStopped(SessionKey session, Requester by) {
+		var line = messages().chat("announce.stopped", MusicMessages.Args.of("by", by.name()));
+		runtime.announceTo(othersHearing(session, by), line);
+	}
+
+	@Override
+	public void sessionIdle(SessionKey session) {
+		// listeners are recomputed before this fires, and an idle session has none;
+		// so the people told are the ones in its context
+		var line = messages().chat("announce.idle", null);
+		runtime.announceTo(runtime.engine().online().stream()
+			.filter(player -> runtime.engine().contextOf(player).equals(session))
+			.filter(player -> runtime.engine().listening(player))
+			.toList(), line);
+	}
+
+	private Set<UUID> othersHearing(SessionKey session, Requester except) {
+		Set<UUID> listeners = runtime.engine().snapshot(session)
+			.map(SessionSnapshot::listeners)
+			.orElse(Set.of());
+
+		if (except == null || except.id() == null) {
+			return listeners;
+		}
+
+		return listeners.stream()
+			.filter(player -> !player.equals(except.id()))
+			.collect(java.util.stream.Collectors.toSet());
+	}
+}

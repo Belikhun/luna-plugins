@@ -47,6 +47,8 @@ rootProject.name = "luna"
 include("luna-core-api")
 include("luna-vault-api")
 include("luna-shop-api")
+// The music engine every platform's luna-music embeds: sources, cache, decoding, voice.
+include("luna-music-api")
 
 // The same surface again, at Java 8, for the 1.12.2 line. It is a separate module
 // rather than a source set because luna-core-api is Java 17 bytecode with records in
@@ -122,6 +124,8 @@ include("luna-auth-backend-forge")
 include("luna-messenger-forge")
 include("luna-countdown-forge")
 include("luna-tab-bridge-forge")
+// Music requests played over Simple Voice Chat; the engine is luna-music-api.
+include("luna-music-forge")
 
 // Fabric backends. A `-mc26` module is the 26.x build of its sibling.
 include("luna-core-fabric")

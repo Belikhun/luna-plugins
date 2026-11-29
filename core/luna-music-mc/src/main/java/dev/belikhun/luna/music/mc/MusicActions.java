@@ -1,0 +1,337 @@
+package dev.belikhun.luna.music.mc;
+
+import dev.belikhun.luna.music.api.model.RemoveResult;
+import dev.belikhun.luna.music.api.model.RequestResult;
+import dev.belikhun.luna.music.api.model.Requester;
+import dev.belikhun.luna.music.api.model.SkipResult;
+import dev.belikhun.luna.music.api.model.Track;
+import dev.belikhun.luna.music.api.model.TrackRequest;
+import dev.belikhun.luna.music.api.session.SessionKey;
+import dev.belikhun.luna.music.api.session.SessionSnapshot;
+import dev.belikhun.luna.music.api.source.SourceException;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.List;
+import java.util.concurrent.CompletionException;
+
+/**
+ * Everything a player can do, once: the commands and the menu both call these,
+ * so a button and its command can never disagree.
+ *
+ * Every answer arrives asynchronously from the engine and is sent back through
+ * {@link MusicRuntime#send}, which hops to the server thread.
+ */
+public final class MusicActions {
+	/** How many queue lines {@code /music queue} prints before "and N more". */
+	private static final int QUEUE_LINES = 10;
+
+	private final MusicRuntime runtime;
+
+	public MusicActions(MusicRuntime runtime) {
+		this.runtime = runtime;
+	}
+
+	private MusicMessages messages() {
+		return runtime.messages();
+	}
+
+	public void help(CommandSourceStack source) {
+		MusicMessages.Args args = MusicMessages.Args.of().mini("server", messages().mini("session.server", null));
+
+		for (String line : messages().miniLines("help", args)) {
+			source.sendSystemMessage(messages().render(line));
+		}
+
+		if (runtime.isAdmin(source)) {
+			for (String line : messages().miniLines("help-admin", args)) {
+				source.sendSystemMessage(messages().render(line));
+			}
+		}
+	}
+
+	public void play(CommandSourceStack source, String input, boolean next) {
+		if (!runtime.mayRequest(source)) {
+			source.sendSystemMessage(messages().chat("no-permission", null));
+			return;
+		}
+
+		Requester requester = runtime.requester(source);
+		SessionKey key = runtime.contextOf(source);
+		source.sendSystemMessage(messages().chat("request.resolving", MusicMessages.Args.of("input", shorten(input, 80))));
+
+		runtime.engine().request(requester, key, input, next).whenComplete((result, error) -> {
+			if (error != null) {
+				runtime.logger().error("Lỗi khi thêm bài.", error);
+				runtime.send(source, messages().chat("request.failed", MusicMessages.Args.of("detail", String.valueOf(error.getMessage()))));
+				return;
+			}
+
+			runtime.send(source, messages().chat(requestKey(result), requestArgs(result)));
+
+			ServerPlayer player = source.getPlayer();
+
+			if (player != null && result.outcome() == RequestResult.Outcome.QUEUED) {
+				runtime.server().execute(() -> runtime.warnIfDeaf(player));
+			}
+		});
+	}
+
+	private static String requestKey(RequestResult result) {
+		return switch (result.outcome()) {
+			case QUEUED -> result.position() == 0 ? "request.playing-now" : "request.queued";
+			case NOT_FOUND -> "request.not-found";
+			case TOO_LONG -> "request.too-long";
+			case LIVE_DISABLED -> "request.live-disabled";
+			case PLAYLIST -> "request.playlist";
+			case PENDING_LIMIT -> "request.pending-limit";
+			case COOLDOWN -> "request.cooldown";
+			case DUPLICATE -> "request.duplicate";
+			case QUEUE_FULL -> "request.queue-full";
+			case FAILED -> "request.failed";
+		};
+	}
+
+	private MusicMessages.Args requestArgs(RequestResult result) {
+		MusicMessages.Args args = MusicMessages.Args.of()
+			.mini("session", runtime.sessionLabel(result.session()))
+			.text("detail", result.detail())
+			.text("seconds", result.detail())
+			.text("position", result.position());
+
+		if (result.outcome() == RequestResult.Outcome.TOO_LONG) {
+			args.text("max", MusicFormat.words(parseLong(result.detail())));
+		} else {
+			args.text("max", result.detail());
+		}
+
+		if (result.request() != null) {
+			args.text("title", result.request().track().title());
+		}
+
+		return args;
+	}
+
+	public void search(CommandSourceStack source, String query) {
+		source.sendSystemMessage(messages().chat("search.searching", MusicMessages.Args.of("query", shorten(query, 80))));
+
+		runtime.engine().search(query).whenComplete((tracks, error) -> {
+			if (error != null) {
+				Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+				String detail = cause instanceof SourceException ? cause.getMessage() : String.valueOf(cause);
+				runtime.send(source, messages().chat("search.failed", MusicMessages.Args.of("detail", detail)));
+				return;
+			}
+
+			if (tracks.isEmpty()) {
+				runtime.send(source, messages().chat("search.empty", MusicMessages.Args.of("query", query)));
+				return;
+			}
+
+			runtime.send(source, messages().chat("search.header", MusicMessages.Args.of("query", query)));
+
+			int index = 1;
+
+			for (Track track : tracks) {
+				String uploader = track.uploader().isBlank() ? "?" : track.uploader();
+				String line = messages().mini("search.line", MusicMessages.Args.of()
+					.text("index", index++)
+					.text("title", shorten(track.title(), 60))
+					.text("uploader", shorten(uploader, 30))
+					.text("duration", MusicFormat.duration(track))
+					.raw("url", track.url()));
+				runtime.send(source, messages().render(line));
+			}
+		});
+	}
+
+	public void library(CommandSourceStack source) {
+		List<String> names = runtime.engine().library().names();
+
+		if (names.isEmpty()) {
+			source.sendSystemMessage(messages().chat("library.empty", null));
+			return;
+		}
+
+		source.sendSystemMessage(messages().chat("library.header", null));
+
+		for (String name : names) {
+			source.sendSystemMessage(messages().render(messages().mini("library.line", MusicMessages.Args.of().raw("name", name))));
+		}
+	}
+
+	public void skip(CommandSourceStack source) {
+		Requester requester = runtime.requester(source);
+		SessionKey key = runtime.contextOf(source);
+
+		runtime.engine().skip(requester, key).whenComplete((result, error) -> {
+			if (error != null) {
+				runtime.logger().error("Lỗi khi bỏ qua bài.", error);
+				return;
+			}
+
+			MusicMessages.Args args = MusicMessages.Args.of()
+				.mini("session", runtime.sessionLabel(key))
+				.text("votes", result.votes())
+				.text("required", result.required());
+
+			// SKIPPED is announced to everyone hearing it, the skipper included
+			String messageKey = switch (result.outcome()) {
+				case NOTHING_PLAYING -> "skip.nothing";
+				case ALREADY_VOTED -> "skip.already";
+				case NOT_LISTENING -> "skip.not-listening";
+				case VOTED -> "skip.voted";
+				case SKIPPED -> null;
+			};
+
+			if (messageKey != null) {
+				runtime.send(source, messages().chat(messageKey, args));
+			}
+		});
+	}
+
+	public void queue(CommandSourceStack source) {
+		SessionKey key = runtime.contextOf(source);
+		Requester requester = runtime.requester(source);
+		SessionSnapshot snapshot = runtime.engine().snapshot(key).orElse(null);
+
+		if (snapshot == null || (!snapshot.active() && snapshot.queue().isEmpty())) {
+			source.sendSystemMessage(messages().chat("queue.empty", null));
+			return;
+		}
+
+		long total = 0;
+
+		for (TrackRequest request : snapshot.queue()) {
+			total += request.track().durationSeconds();
+		}
+
+		source.sendSystemMessage(messages().chat("queue.header", MusicMessages.Args.of()
+			.mini("session", runtime.sessionLabel(key))
+			.text("count", snapshot.queue().size())
+			.text("total", MusicFormat.words(total))));
+
+		if (snapshot.current() != null) {
+			String lineKey = switch (snapshot.state()) {
+				case LOADING -> "queue.loading";
+				case PAUSED -> "queue.paused";
+				default -> "queue.now";
+			};
+			source.sendSystemMessage(messages().plain(lineKey, MusicMessages.Args.of()
+				.text("title", snapshot.current().track().title())
+				.mini("time", runtime.timeMini(snapshot.elapsedSeconds(), snapshot.current().track()))
+				.text("requester", snapshot.current().requester().name())));
+		}
+
+		List<TrackRequest> queue = snapshot.queue();
+
+		for (int index = 0; index < Math.min(QUEUE_LINES, queue.size()); index++) {
+			TrackRequest request = queue.get(index);
+			boolean removable = requester.admin() || request.requestedBy(requester);
+			source.sendSystemMessage(messages().plain(removable ? "queue.own-line" : "queue.line", MusicMessages.Args.of()
+				.text("position", index + 1)
+				.text("title", shorten(request.track().title(), 60))
+				.text("duration", MusicFormat.duration(request.track()))
+				.text("requester", request.requester().name())));
+		}
+
+		if (queue.size() > QUEUE_LINES) {
+			source.sendSystemMessage(messages().plain("queue.more", MusicMessages.Args.of("count", queue.size() - QUEUE_LINES)));
+		}
+	}
+
+	public void remove(CommandSourceStack source, int position) {
+		Requester requester = runtime.requester(source);
+		SessionKey key = runtime.contextOf(source);
+
+		runtime.engine().remove(requester, key, position).whenComplete((result, error) -> {
+			if (error != null) {
+				runtime.logger().error("Lỗi khi xoá bài.", error);
+				return;
+			}
+
+			String messageKey = switch (result.outcome()) {
+				case REMOVED -> "remove.removed";
+				case NOT_FOUND -> "remove.not-found";
+				case NOT_YOURS -> "remove.not-yours";
+			};
+			MusicMessages.Args args = result.request() == null
+				? null
+				: MusicMessages.Args.of("title", result.request().track().title());
+			runtime.send(source, messages().chat(messageKey, args));
+		});
+	}
+
+	public void listen(CommandSourceStack source, boolean listening) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		boolean changed = runtime.engine().setListening(player.getUUID(), listening);
+
+		if (!changed) {
+			source.sendSystemMessage(messages().chat(listening ? "listen.already-on" : "listen.already-off", null));
+			return;
+		}
+
+		source.sendSystemMessage(messages().chat(listening ? "listen.on" : "listen.off", null));
+
+		if (listening) {
+			runtime.warnIfDeaf(player);
+		}
+	}
+
+	public void pause(CommandSourceStack source, boolean paused) {
+		SessionKey key = runtime.contextOf(source);
+		MusicMessages.Args args = MusicMessages.Args.of().mini("session", runtime.sessionLabel(key));
+
+		runtime.engine().pause(key, paused).whenComplete((done, error) -> {
+			boolean ok = error == null && Boolean.TRUE.equals(done);
+			runtime.send(source, messages().chat(ok ? (paused ? "admin.paused" : "admin.resumed") : "admin.nothing", args));
+		});
+	}
+
+	public void stop(CommandSourceStack source) {
+		SessionKey key = runtime.contextOf(source);
+		MusicMessages.Args args = MusicMessages.Args.of().mini("session", runtime.sessionLabel(key));
+
+		runtime.engine().stop(runtime.requester(source), key).whenComplete((done, error) -> {
+			boolean ok = error == null && Boolean.TRUE.equals(done);
+			runtime.send(source, messages().chat(ok ? "admin.stopped" : "admin.nothing", args));
+		});
+	}
+
+	public void volume(CommandSourceStack source, int percent) {
+		SessionKey key = runtime.contextOf(source);
+		MusicMessages.Args args = MusicMessages.Args.of()
+			.mini("session", runtime.sessionLabel(key))
+			.text("volume", percent);
+
+		runtime.engine().volume(key, percent).whenComplete((done, error) ->
+			runtime.send(source, messages().chat("admin.volume", args)));
+	}
+
+	public void reload(CommandSourceStack source) {
+		runtime.reload();
+		source.sendSystemMessage(messages().chat("admin.reloaded", null));
+	}
+
+	static String shorten(String value, int max) {
+		if (value == null) {
+			return "";
+		}
+
+		return value.length() <= max ? value : value.substring(0, max - 1) + "…";
+	}
+
+	private static long parseLong(String value) {
+		try {
+			return Long.parseLong(value);
+		} catch (NumberFormatException exception) {
+			return 0;
+		}
+	}
+}

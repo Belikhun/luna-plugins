@@ -1,0 +1,43 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="lunamusic"
+version="${version}"
+displayName="LunaMusic"
+description='''
+Players request music in game; it plays over Simple Voice Chat, as a server radio and per voice group.
+'''
+
+[[dependencies.lunamusic]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.lunamusic]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.lunamusic]]
+modId="lunacore"
+mandatory=true
+versionRange="[0,)"
+ordering="AFTER"
+side="SERVER"
+
+# Without voice chat nobody can hear anything, but the server should still boot:
+# the mod says so in the log and every listener is told why. The range stays open
+# for the reason luna-core's does: forge voicechat versions carry an MC prefix
+# that maven ordering misreads.
+[[dependencies.lunamusic]]
+modId="voicechat"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="SERVER"

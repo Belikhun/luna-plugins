@@ -1,0 +1,74 @@
+# Luna Music: players request music in game, played over Simple Voice Chat.
+#
+# Everything here is re-read by /music reload, except where a comment says otherwise.
+
+tools:
+  # Executables, by name on PATH or as absolute paths. yt-dlp should be the
+  # standalone release binary, which can update itself; YouTube also wants a JS
+  # runtime (deno) on PATH for every format to be available.
+  yt-dlp: yt-dlp
+  ffmpeg: ffmpeg
+  ffprobe: ffprobe
+  # Extra arguments for every yt-dlp call, e.g. ["--cookies", "/path/cookies.txt"]
+  yt-dlp-args: []
+  resolve-timeout-seconds: 30
+  download-timeout-seconds: 300
+  # Larger downloads are refused; yt-dlp size syntax.
+  max-file-size: 200M
+
+search:
+  # yt-dlp search prefix: ytsearch (YouTube), scsearch (SoundCloud), ...
+  prefix: ytsearch
+  # How many results /music search shows.
+  results: 5
+
+cache:
+  # Downloaded audio, kept between plays. Relative to the server folder.
+  directory: cache/lunamusic
+  max-megabytes: 2048
+
+library:
+  # Audio files played with "file:<name>". Relative to config/lunamusic.
+  directory: library
+
+audio:
+  # Opus bitrate in bits per second.
+  bitrate: 96000
+  # Starting volume of every player, percent (0-200). Each listener also has
+  # their own "Luna Music" slider in the voice chat menu.
+  volume: 70
+  # ffmpeg filter chain; loudnorm keeps tracks at one loudness. Blank for none.
+  filter: "loudnorm=I=-16:TP=-1.5:LRA=11"
+
+limits:
+  # Tracks longer than this are refused (admins exempt). 0 for no limit.
+  max-duration-minutes: 60
+  allow-live: true
+  # A live stream ends after this long. 0 for never. Applies after a restart.
+  max-live-minutes: 30
+  max-pending-per-player: 2
+  max-queue-length: 50
+  cooldown-seconds: 10
+
+skip:
+  # A vote passes with more than this share of the listeners.
+  vote-ratio: 0.5
+  # A vote nobody adds to for this long lapses.
+  vote-seconds: 30
+
+groups:
+  # A voice group's own player is forgotten after sitting idle this long.
+  idle-seconds: 300
+
+listening:
+  # Whether a player hears music until they switch it off.
+  default: true
+
+bossbar:
+  enabled: true
+  # The title (and artist) scroll when longer than this many characters; the
+  # icon, requester, time and skip votes stay put beside it.
+  title-width: 32
+
+logging:
+  debug: false
