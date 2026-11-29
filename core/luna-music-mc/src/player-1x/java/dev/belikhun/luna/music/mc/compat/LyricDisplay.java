@@ -40,8 +40,8 @@ public final class LyricDisplay {
 	/**
 	 * Where a display is at one moment, relative to its fixed anchor.
 	 *
-	 * @param yawDegrees turn about the vertical axis, after billboarding: a slight 3D lean
-	 * @param rollDegrees tilt in the screen plane
+	 * @param yawDegrees turn about the text's own vertical axis, away from its fixed facing: a slight 3D lean
+	 * @param rollDegrees tilt in the text's own plane
 	 * @param opacity 4 (invisible) to 255; the client treats 0-3 as fully opaque, so 4 is the floor
 	 */
 	public record Frame(Component text, float x, float y, float z, float yawDegrees, float rollDegrees, float scale, int opacity) {
@@ -53,24 +53,35 @@ public final class LyricDisplay {
 	private final double anchorY;
 	private final double anchorZ;
 	private final int lineWidth;
+	private final float facingYaw;
+	private final float facingPitch;
 
-	private LyricDisplay(ServerPlayer viewer, Display.TextDisplay entity, double x, double y, double z, int lineWidth) {
+	private LyricDisplay(ServerPlayer viewer, Display.TextDisplay entity, double x, double y, double z, float facingYaw, float facingPitch, int lineWidth) {
 		this.viewer = viewer;
 		this.entity = entity;
 		this.anchorX = x;
 		this.anchorY = y;
 		this.anchorZ = z;
+		this.facingYaw = facingYaw;
+		this.facingPitch = facingPitch;
 		this.lineWidth = lineWidth;
 	}
 
 	/**
 	 * Show a text to one player at a point in their world.
 	 *
+	 * The text does not turn to follow the camera: it keeps the facing it is
+	 * given here, like a sign hung in the air, so walking round it shows it
+	 * from the side. A text display reads from the side its entity looks
+	 * towards, so the facing is the direction from the text to its reader.
+	 *
+	 * @param facingYaw the game's yaw, in degrees, the text looks along
+	 * @param facingPitch the game's pitch, positive looking down
 	 * @param lineWidth pixels before the text wraps
 	 */
-	public static LyricDisplay spawn(ServerPlayer viewer, double x, double y, double z, int lineWidth, Frame first) {
+	public static LyricDisplay spawn(ServerPlayer viewer, double x, double y, double z, float facingYaw, float facingPitch, int lineWidth, Frame first) {
 		Display.TextDisplay entity = new Display.TextDisplay(EntityType.TEXT_DISPLAY, viewer.serverLevel());
-		LyricDisplay display = new LyricDisplay(viewer, entity, x, y, z, lineWidth);
+		LyricDisplay display = new LyricDisplay(viewer, entity, x, y, z, facingYaw, facingPitch, lineWidth);
 		entity.load(display.tag(first, 0));
 
 		viewer.connection.send(new ClientboundAddEntityPacket(entity));
@@ -115,7 +126,12 @@ public final class LyricDisplay {
 		position.add(DoubleTag.valueOf(anchorZ));
 		tag.put("Pos", position);
 
-		tag.putString("billboard", "center");
+		ListTag facing = new ListTag();
+		facing.add(FloatTag.valueOf(facingYaw));
+		facing.add(FloatTag.valueOf(facingPitch));
+		tag.put("Rotation", facing);
+
+		tag.putString("billboard", "fixed");
 		tag.putString("alignment", "center");
 		tag.putBoolean("see_through", true);
 		tag.putBoolean("shadow", true);

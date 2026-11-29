@@ -30,8 +30,9 @@ import java.util.UUID;
  * what makes the motion smooth at a handful of packets a second. A word
  * lighting up is the same kind of update with new text.
  *
- * Lines stay where they appeared: the text is in the world, not on the
- * screen, so turning your head moves it across your view. A player on the move
+ * Lines stay where they appeared and keep the facing they appeared with: the
+ * text is hung in the world, not on the screen, so turning your head moves it
+ * across your view and walking past shows it from the side. A player on the move
  * gets lines placed ahead of them and larger, or they would be left behind.
  *
  * Particles follow the engine's beat counter: a small burst to either side on
@@ -240,12 +241,19 @@ final class LyricsStage {
 		Floating draft = new Floating(null, null, session, request, line, side, scale, life);
 		LyricDisplay halo = null;
 
+		// fixed in the world, turned towards where its reader stands as it appears
+		// (or will stand, for someone on the move); it does not follow the camera after that
+		Vec3 reader = player.getEyePosition().add(lead).subtract(anchor);
+		double flat = Math.sqrt(reader.x * reader.x + reader.z * reader.z);
+		float facingYaw = (float) Math.toDegrees(Math.atan2(-reader.x, reader.z));
+		float facingPitch = (float) -Math.toDegrees(Math.atan2(reader.y, flat));
+
 		if (settings.glow()) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, settings.lineWidth(), halo(frame(draft, 0, haloText(line))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line))));
 		}
 
-		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, settings.lineWidth(), frame(draft, 0, text(line, -1)));
+		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1)));
 		lines.add(new Floating(display, halo, session, request, line, side, scale, life));
 
 		if (settings.particles()) {
