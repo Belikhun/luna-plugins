@@ -58,6 +58,7 @@ final class RawChannelTabBridgeRuntime implements TabBridgeRuntime {
 	private static final int LARGE_PLACEHOLDER_VALUE_LENGTH = 512;
 	private static final int PLACEHOLDER_PREVIEW_LENGTH = 160;
 	private static final String RELATIONAL_PREFIX = "%rel_";
+	private static final String SYNC_PREFIX = "%sync:";
 	private static final byte UPDATE_GAME_MODE_ID = 1;
 	private static final byte HAS_PERMISSION_ID = 2;
 	private static final byte INVISIBLE_ID = 3;
@@ -649,9 +650,23 @@ final class RawChannelTabBridgeRuntime implements TabBridgeRuntime {
 	 * value TAB itself pushed for that identifier, else the identifier echoed back
 	 * so a typo stays visible in the tab list rather than vanishing.
 	 */
+	/**
+	 * Strips TAB's `sync:` marker: `%sync:x%` asks a Bukkit bridge to resolve `%x%`
+	 * on the main thread, and arrives here verbatim. The engine's values are already
+	 * safe to read from the bridge, so the marker only has to go; the update is still
+	 * sent under the identifier TAB registered.
+	 */
+	static String unwrapSync(String identifier) {
+		if (identifier == null || !identifier.startsWith(SYNC_PREFIX)) {
+			return identifier;
+		}
+
+		return "%" + identifier.substring(SYNC_PREFIX.length());
+	}
+
 	private String resolve(ServerPlayer player, PlayerBridge bridge, String identifier) {
 		if (placeholders != null) {
-			PlaceholderRef ref = PlaceholderGrammar.parse(identifier);
+			PlaceholderRef ref = PlaceholderGrammar.parse(unwrapSync(identifier));
 			Resolution<ServerPlayer> resolution = placeholders.engine().resolve(ref, player);
 
 			if (resolution.hasValue()) {
@@ -659,7 +674,7 @@ final class RawChannelTabBridgeRuntime implements TabBridgeRuntime {
 			}
 		}
 
-		String pushed = bridge.expansionValues.get(normalizeKey(identifier));
+		String pushed = bridge.expansionValues.get(normalizeKey(unwrapSync(identifier)));
 
 		if (pushed != null) {
 			return pushed;

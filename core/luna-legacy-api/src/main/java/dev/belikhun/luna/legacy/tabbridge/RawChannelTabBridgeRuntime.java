@@ -57,6 +57,7 @@ public final class RawChannelTabBridgeRuntime<P> implements TabBridgeRuntime<P> 
 	private static final int PLACEHOLDER_PREVIEW_LENGTH = 160;
 	private static final int MINIMUM_REFRESH_MILLIS = 50;
 	private static final String RELATIONAL_PREFIX = "%rel_";
+	private static final String SYNC_PREFIX = "%sync:";
 
 	private static final byte UPDATE_GAME_MODE_ID = 1;
 	private static final byte HAS_PERMISSION_ID = 2;
@@ -645,6 +646,20 @@ public final class RawChannelTabBridgeRuntime<P> implements TabBridgeRuntime<P> 
 	}
 
 	/**
+	 * Strips TAB's `sync:` marker: `%sync:x%` asks a Bukkit bridge to resolve `%x%`
+	 * on the main thread, and arrives here verbatim. Values come from the tick
+	 * snapshot or the resolver, so the marker only has to go; the update is still
+	 * sent under the identifier TAB registered.
+	 */
+	static String unwrapSync(String identifier) {
+		if (identifier == null || !identifier.startsWith(SYNC_PREFIX)) {
+			return identifier;
+		}
+
+		return "%" + identifier.substring(SYNC_PREFIX.length());
+	}
+
+	/**
 	 * Snapshot first, live resolver second - except for `_safe`, which is inverted.
 	 *
 	 * The snapshot is a tick old and free; the resolver is current and costs a
@@ -652,7 +667,9 @@ public final class RawChannelTabBridgeRuntime<P> implements TabBridgeRuntime<P> 
 	 * asked live because that suffix exists for the expensive values (the CPU
 	 * gauges), whose whole point is to be sampled rather than remembered.
 	 */
-	private String resolvePlaceholderValue(P player, String identifier, Map<String, String> placeholderValues) {
+	private String resolvePlaceholderValue(P player, String requested, Map<String, String> placeholderValues) {
+		String identifier = unwrapSync(requested);
+
 		if (shouldPreferResolver(identifier)) {
 			String resolved = resolveLive(player, identifier);
 
