@@ -53,6 +53,10 @@ public final class PlayerPackStatusListener {
 		}
 
 		ResolvedPack resolved = snapshot.findResolved(normalizedName);
+		ResolvedPack legacy = session.legacyPack();
+		if (legacy != null && legacy.definition().normalizedName().equals(normalizedName)) {
+			resolved = legacy;
+		}
 		if (resolved == null) {
 			return;
 		}
@@ -104,6 +108,11 @@ public final class PlayerPackStatusListener {
 			session.removePending(packId);
 		}
 		session.removeLoaded(pack.definition().normalizedName());
+		if (pack == session.legacyPack()) {
+			// A client before 1.20.3 holds one pack standing for the whole stack.
+			session.loadedByName().clear();
+			session.legacyPack(null);
+		}
 		session.lastFailure(pack.definition().name() + ": " + status.name());
 		debug(session, player, "<gray>[DEBUG] Pack <white>" + pack.definition().name() + "</white> lỗi: <white>" + status.name() + "</white>.</gray>");
 

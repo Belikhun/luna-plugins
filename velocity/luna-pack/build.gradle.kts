@@ -5,6 +5,7 @@ dependencies {
 	compileOnly(project(":luna-core-api"))
 	compileOnly(project(":luna-core-velocity"))
 	compileOnly(libs.velocity.api)
+	compileOnly(libs.luckperms.api)
 	annotationProcessor(libs.velocity.api)
 	testImplementation(project(":luna-core-api"))
 	testImplementation(libs.velocity.api)

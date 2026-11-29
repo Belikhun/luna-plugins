@@ -1,5 +1,6 @@
 package dev.belikhun.luna.pack.service;
 
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
@@ -10,6 +11,10 @@ import dev.belikhun.luna.pack.model.PlayerPackSession;
 import dev.belikhun.luna.pack.model.ResolvedPack;
 import dev.belikhun.luna.pack.util.SizeFormat;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +25,8 @@ public final class PackDispatchService {
 	private final PackSelectionService selectionService;
 	private final ClientFormatService clientFormatService;
 	private PackLoadStateBroadcastService broadcastService;
+	private final PackBypassChecker bypassChecker;
+	private LegacyPackMerger legacyMerger;
 
 	public PackDispatchService(ProxyServer server, LunaLogger logger, ClientFormatService clientFormatService) {
 		this(server, logger, clientFormatService, null);
@@ -36,6 +43,16 @@ public final class PackDispatchService {
 		this.selectionService = new PackSelectionService();
 		this.clientFormatService = clientFormatService;
 		this.broadcastService = broadcastService;
+		this.bypassChecker = new PackBypassChecker(server, this.logger);
+	}
+
+	public void bindLegacyMerger(LegacyPackMerger merger) {
+		this.legacyMerger = merger;
+	}
+
+	/** Clients before 1.20.3 hold one server pack: each offer replaces the last, and none can be removed. */
+	public static boolean isLegacyClient(Player player) {
+		return player.getProtocolVersion().lessThan(ProtocolVersion.MINECRAFT_1_20_3);
 	}
 
 	public void bindBroadcastService(PackLoadStateBroadcastService service) {
@@ -57,6 +74,12 @@ public final class PackDispatchService {
 		PackFormat clientFormat = clientFormatService.formatFor(player.getProtocolVersion());
 		List<ResolvedPack> desired = selectionService.selectForServer(snapshot, currentServer, clientFormat);
 		reportWithheld(player, session, snapshot, currentServer, clientFormat, desired);
+		desired = withoutBypassed(player, session, currentServer, desired);
+
+		if (isLegacyClient(player)) {
+			applyLegacy(player, session, desired, currentServer, clientFormat, false);
+			return;
+		}
 
 		PackSelectionService.Delta delta = selectionService.computeDelta(
 			desired,
@@ -69,6 +92,35 @@ public final class PackDispatchService {
 
 		unloadPacks(player, session, delta.toUnload());
 		loadPacks(player, session, delta.toLoad(), currentServer);
+	}
+
+	/**
+	 * Drop the packs the player may skip on this server: lunapack.bypass.<pack key>,
+	 * or lunapack.bypass.* for all of them, checked in context server=<backend>.
+	 */
+	private List<ResolvedPack> withoutBypassed(Player player, PlayerPackSession session, String currentServer, List<ResolvedPack> desired) {
+		if (desired.isEmpty()) {
+			return desired;
+		}
+
+		List<ResolvedPack> kept = new ArrayList<>(desired.size());
+		for (ResolvedPack pack : desired) {
+			String node = "lunapack.bypass." + packKey(pack);
+			if (!bypassChecker.has(player, node, currentServer)) {
+				kept.add(pack);
+				continue;
+			}
+
+			debug(session, player, "<gray>[DEBUG] Bỏ qua pack <white>" + pack.definition().name() + "</white> trên <white>" + currentServer + "</white> (quyền bypass).</gray>");
+			logger.audit("Bỏ qua pack " + pack.definition().name() + " cho " + player.getUsername() + " trên " + currentServer + " (" + node + ")");
+		}
+		return kept;
+	}
+
+	/** The pack's file name without .zip, lowercased: smp, lunaglyph, fresh-animations. */
+	private static String packKey(ResolvedPack pack) {
+		String filename = pack.definition().filename().toLowerCase(Locale.ROOT);
+		return filename.endsWith(".zip") ? filename.substring(0, filename.length() - 4) : filename;
 	}
 
 	/**
@@ -105,6 +157,81 @@ public final class PackDispatchService {
 			logger.audit("Bỏ qua pack " + pack.definition().name() + " cho " + player.getUsername()
 				+ " (định dạng client " + clientFormat.render() + ", pack hỗ trợ " + range + ")");
 		}
+	}
+
+	/**
+	 * A client before 1.20.3 keeps only the last pack it was offered, so the
+	 * stack is sent as one: the single pack itself, or a merge of all of them.
+	 * Nothing is removed (Velocity cannot remove a pack from such a client);
+	 * the new offer replaces what it holds.
+	 */
+	private void applyLegacy(
+		Player player,
+		PlayerPackSession session,
+		List<ResolvedPack> desired,
+		String currentServer,
+		PackFormat clientFormat,
+		boolean force
+	) {
+		if (desired.isEmpty()) {
+			if (!session.loadedByName().isEmpty()) {
+				debug(session, player, "<gray>[DEBUG] Client cũ không gỡ được pack; giữ pack đang có.</gray>");
+			}
+			session.loadedByName().clear();
+			session.legacyPack(null);
+			return;
+		}
+
+		ResolvedPack target = desired.get(0);
+		if (desired.size() > 1) {
+			if (legacyMerger == null || !legacyMerger.ready() || clientFormat == null) {
+				logger.warn("Không gộp được pack cho client cũ " + player.getUsername() + " (bộ gộp chưa sẵn sàng); gửi từng pack, chỉ pack cuối còn hiệu lực.");
+				loadPacks(player, session, desired, currentServer);
+				return;
+			}
+			try {
+				target = legacyMerger.merge(desired, clientFormat);
+			} catch (Exception exception) {
+				logger.error("Không gộp được pack cho " + player.getUsername() + " trên " + currentServer + ".", exception);
+				loadPacks(player, session, desired, currentServer);
+				return;
+			}
+		}
+
+		Set<String> names = new LinkedHashSet<>();
+		for (ResolvedPack pack : desired) {
+			names.add(pack.definition().normalizedName());
+		}
+
+		ResolvedPack held = session.legacyPack();
+		if (!force && held != null && held.sha1().equalsIgnoreCase(target.sha1())
+			&& session.loadedByName().keySet().equals(names)) {
+			return;
+		}
+
+		if (broadcastService != null) {
+			broadcastService.broadcastStarted(player);
+		}
+
+		player.sendRichMessage("<yellow>⌛ Đang tải <white>" + desired.size() + "</white> resource pack"
+			+ (desired.size() > 1 ? " (gộp cho phiên bản cũ)" : "") + " cho server <white>" + currentServer
+			+ "</white> (<white>" + SizeFormat.humanBytes(target.sizeBytes()) + "</white>).</yellow>");
+
+		ResourcePackInfo info = server.createResourcePackBuilder(target.url().toString())
+			.setShouldForce(target.definition().required())
+			.setHash(hexToBytes(target.sha1()))
+			.build();
+
+		player.sendResourcePackOffer(info);
+		session.pendingByPackId().clear();
+		session.loadedByName().clear();
+		for (String name : names) {
+			session.addLoaded(name, info);
+		}
+		session.legacyPack(target);
+		session.addPending(info.getId(), target.definition().normalizedName());
+		debug(session, player, "<gray>[DEBUG] Gửi pack <white>" + target.definition().name() + "</white> (id=<white>" + info.getId() + "</white>, client cũ).</gray>");
+		logger.audit("Đã gửi yêu cầu pack " + target.definition().name() + " cho " + player.getUsername() + " (client cũ, " + desired.size() + " pack)");
 	}
 
 	private void unloadPacks(Player player, PlayerPackSession session, List<Map.Entry<String, ResourcePackInfo>> toUnload) {
@@ -171,8 +298,31 @@ public final class PackDispatchService {
 	}
 
 	public boolean forceLoad(Player player, PlayerPackSession session, ResolvedPack pack) {
+		return forceLoad(player, session, pack, null);
+	}
+
+	public boolean forceLoad(Player player, PlayerPackSession session, ResolvedPack pack, PackCatalogSnapshot snapshot) {
 		if (pack == null || !pack.available()) {
 			return false;
+		}
+
+		if (isLegacyClient(player)) {
+			// One slot: resend the whole stack for this server (merged), with this pack in it.
+			String currentServer = player.getCurrentServer().map(conn -> conn.getServerInfo().getName()).orElse("");
+			PackFormat clientFormat = clientFormatService.formatFor(player.getProtocolVersion());
+			List<ResolvedPack> stack = new ArrayList<>();
+			if (snapshot != null && !currentServer.isBlank()) {
+				stack.addAll(withoutBypassed(player, session, currentServer, selectionService.selectForServer(snapshot, currentServer, clientFormat)));
+			}
+			if (!stack.contains(pack)) {
+				stack.add(pack);
+				stack.sort(Comparator.comparingInt((ResolvedPack value) -> value.definition().priority())
+					.thenComparing(value -> value.definition().normalizedName()));
+			}
+			session.beginTransition();
+			applyLegacy(player, session, stack, currentServer.isBlank() ? "?" : currentServer, clientFormat, true);
+			logger.audit("Đã forceload pack " + pack.definition().name() + " cho " + player.getUsername() + " (client cũ)");
+			return true;
 		}
 
 		ResourcePackInfo old = session.loadedByName().get(pack.definition().normalizedName());
@@ -203,6 +353,12 @@ public final class PackDispatchService {
 
 		ResourcePackInfo info = session.loadedByName().get(normalized);
 		if (info == null) {
+			return false;
+		}
+
+		if (isLegacyClient(player)) {
+			// Velocity cannot remove a pack from a client before 1.20.3.
+			debug(session, player, "<gray>[DEBUG] Client cũ không hỗ trợ gỡ pack.</gray>");
 			return false;
 		}
 

@@ -15,6 +15,8 @@ public final class PlayerPackSession {
 	private String previousServer;
 	private String lastFailure;
 	private boolean debugEnabled;
+	/** For clients before 1.20.3: the one pack they hold (a merged one when several apply). */
+	private volatile ResolvedPack legacyPack;
 	private long transitionSequence;
 	private long handledFailureTransition;
 
@@ -50,6 +52,14 @@ public final class PlayerPackSession {
 
 	public void lastFailure(String value) {
 		this.lastFailure = value;
+	}
+
+	public ResolvedPack legacyPack() {
+		return legacyPack;
+	}
+
+	public void legacyPack(ResolvedPack pack) {
+		this.legacyPack = pack;
 	}
 
 	public boolean debugEnabled() {

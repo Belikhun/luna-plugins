@@ -9,6 +9,7 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.pack.model.PackCatalogSnapshot;
 import dev.belikhun.luna.pack.model.PlayerPackSession;
+import dev.belikhun.luna.pack.service.LegacyPackMerger;
 import dev.belikhun.luna.pack.service.PackCatalogService;
 import dev.belikhun.luna.pack.service.PackDispatchService;
 import dev.belikhun.luna.pack.service.PackLoadStateBroadcastService;
@@ -20,19 +21,22 @@ public final class PlayerConnectionListener {
 	private final PackCatalogService catalogService;
 	private final PackDispatchService dispatchService;
 	private final PackLoadStateBroadcastService broadcastService;
+	private final LegacyPackMerger legacyMerger;
 
 	public PlayerConnectionListener(
 		LunaLogger logger,
 		PlayerPackSessionStore sessionStore,
 		PackCatalogService catalogService,
 		PackDispatchService dispatchService,
-		PackLoadStateBroadcastService broadcastService
+		PackLoadStateBroadcastService broadcastService,
+		LegacyPackMerger legacyMerger
 	) {
 		this.logger = logger.scope("Connection");
 		this.sessionStore = sessionStore;
 		this.catalogService = catalogService;
 		this.dispatchService = dispatchService;
 		this.broadcastService = broadcastService;
+		this.legacyMerger = legacyMerger;
 	}
 
 	@Subscribe
@@ -56,6 +60,10 @@ public final class PlayerConnectionListener {
 		}
 
 		sessionStore.remove(player.getUniqueId());
+		if (legacyMerger != null && session != null && session.legacyPack() != null
+			&& LegacyPackMerger.isMergedFile(session.legacyPack().definition().filename())) {
+			legacyMerger.cleanupUnused(null);
+		}
 	}
 
 	@Subscribe

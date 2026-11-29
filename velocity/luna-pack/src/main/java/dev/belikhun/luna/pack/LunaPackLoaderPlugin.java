@@ -33,6 +33,7 @@ import dev.belikhun.luna.pack.service.BuiltInPackHttpService;
 import dev.belikhun.luna.pack.service.LunaPackApiService;
 import dev.belikhun.luna.pack.service.PackDynamicRegistry;
 import dev.belikhun.luna.pack.service.PackLoadStateBroadcastService;
+import dev.belikhun.luna.pack.service.LegacyPackMerger;
 import dev.belikhun.luna.pack.service.PackDispatchService;
 import dev.belikhun.luna.pack.service.PlayerPackSessionStore;
 
@@ -45,7 +46,8 @@ import java.util.logging.Logger;
 	version = BuildConstants.VERSION,
 	description = "Stacked resource-pack loader for Luna network",
 	dependencies = {
-		@Dependency(id = "lunacore")
+		@Dependency(id = "lunacore"),
+		@Dependency(id = "luckperms", optional = true)
 	},
 	authors = {"Belikhun"}
 )
@@ -60,6 +62,7 @@ public final class LunaPackLoaderPlugin {
 	private final PlayerPackSessionStore sessionStore;
 	private final ClientFormatService clientFormatService;
 	private final PackDispatchService dispatchService;
+	private final LegacyPackMerger legacyMerger;
 	private final LunaEventManager packReloadEventManager;
 	private final LunaPackApiService packApiService;
 	private DependencyManager dependencyManager;
@@ -78,6 +81,9 @@ public final class LunaPackLoaderPlugin {
 		this.sessionStore = new PlayerPackSessionStore();
 		this.clientFormatService = new ClientFormatService(logger);
 		this.dispatchService = new PackDispatchService(server, logger, clientFormatService);
+		this.legacyMerger = new LegacyPackMerger(logger);
+		this.dispatchService.bindLegacyMerger(legacyMerger);
+		this.legacyMerger.bindInUse(sessionStore::mergedFilesInUse);
 		this.packReloadEventManager = new LunaEventManager();
 		this.packApiService = new LunaPackApiService(dynamicRegistry, catalogService::snapshot, this::reloadCatalog, packReloadEventManager);
 	}
@@ -95,7 +101,7 @@ public final class LunaPackLoaderPlugin {
 
 		registerCommand();
 		registerHttpEndpoints();
-		server.getEventManager().register(this, new PlayerConnectionListener(logger, sessionStore, catalogService, dispatchService, packLoadBroadcastService));
+		server.getEventManager().register(this, new PlayerConnectionListener(logger, sessionStore, catalogService, dispatchService, packLoadBroadcastService, legacyMerger));
 		server.getEventManager().register(this, new PlayerPackStatusListener(server, logger, sessionStore, catalogService, packLoadBroadcastService));
 
 		logger.success("LunaPackLoader đã khởi động thành công.");
@@ -108,6 +114,7 @@ public final class LunaPackLoaderPlugin {
 		var previousSnapshot = catalogService.snapshot();
 		LoaderConfig config = builtInHttpService.resolve(configService.load());
 		clientFormatService.configure(config.versionFilter(), config.clientFormats());
+		legacyMerger.configure(config.packPath(), config.baseUrl());
 		PackReloadReport report = catalogService.reload(config);
 		packApiService.emitReload(previousSnapshot, catalogService.snapshot(), report);
 		return report;

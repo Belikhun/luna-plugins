@@ -298,7 +298,7 @@ public final class PackAdminCommand implements SimpleCommand {
 		}
 
 		PlayerPackSession session = sessionStore.getOrCreate(target.getUniqueId());
-		dispatchService.forceLoad(target, session, pack);
+		dispatchService.forceLoad(target, session, pack, snapshot);
 		send(source, "<green>✔ Đã forceload pack <white>" + pack.definition().name() + "</white> cho <white>" + target.getUsername() + "</white>.</green>");
 	}
 
