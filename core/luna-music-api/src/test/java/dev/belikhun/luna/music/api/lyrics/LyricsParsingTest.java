@@ -117,4 +117,15 @@ class LyricsParsingTest {
 		assertTrue(service.find(album).get().orElseThrow().wordTimed());
 		assertTrue(service.find(sonTung).get().isPresent());
 	}
+
+	@Test
+	void decodesHtmlEntities() {
+		Lyrics lyrics = LrcParser.parse("[00:01.00] <00:01.00>&quot;Please <00:01.50>don&#x27;t <00:02.00>go&amp;amp;quot; <00:02.50>&amp; stay&#39;\n");
+		Lyrics.Line line = lyrics.lines().get(0);
+
+		assertEquals("\"Please", line.words().get(0).text().strip());
+		assertEquals("don't", line.words().get(1).text().strip());
+		assertEquals("go\"", line.words().get(2).text().strip());
+		assertEquals("\"Please don't go\" & stay'", line.text().strip());
+	}
 }

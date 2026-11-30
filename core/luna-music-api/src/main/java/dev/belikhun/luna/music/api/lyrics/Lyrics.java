@@ -14,9 +14,15 @@ public record Lyrics(List<Line> lines, boolean wordTimed) {
 	 *                  start, or sooner when a long instrumental gap follows
 	 */
 	public record Line(long startMillis, long endMillis, String text, List<Word> words) {
+		public Line {
+			text = HtmlEntities.decode(text);
+		}
 	}
 
 	public record Word(long startMillis, long endMillis, String text) {
+		public Word {
+			text = HtmlEntities.decode(text);
+		}
 	}
 
 	public Lyrics {
