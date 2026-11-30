@@ -33,6 +33,13 @@ public final class LiveInjectAgent {
 
 	public static void agentmain(String arguments, Instrumentation instrumentation) {
 		String[] parts = arguments.split("\\|");
+
+		// a JVM whose first attach predates the agent-jar field in the arguments
+		// still has that older LiveInjectBoot, which hands the whole string over
+		if (parts.length == 5) {
+			parts = java.util.Arrays.copyOfRange(parts, 1, 5);
+		}
+
 		Path result = Path.of(parts[3]);
 		String outcome;
 

@@ -35,6 +35,14 @@ tasks.named<ShadowJar>("shadowJar") {
 	from(zipTree(apiJar.get().archiveFile.get().asFile))
 	exclude("META-INF/MANIFEST.MF")
 
+	// luna-core ships Adventure under this name; MusicText compiles against the
+	// real one and has to end up pointing where luna-core's copy lives. Without
+	// it the first chat line throws NoClassDefFoundError, which nothing catches
+	// and which takes the server down.
+	relocate("net.kyori.adventure", "dev.belikhun.luna.shadow.net.kyori.adventure")
+	relocate("net.kyori.examination", "dev.belikhun.luna.shadow.net.kyori.examination")
+	relocate("net.kyori.option", "dev.belikhun.luna.shadow.net.kyori.option")
+
 	destinationDirectory.set(layout.buildDirectory.dir("libs"))
 	archiveBaseName.set("luna-music-forge")
 	archiveClassifier.set("shaded")

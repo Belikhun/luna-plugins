@@ -11,7 +11,10 @@ public final class Attach {
 		VirtualMachine machine = VirtualMachine.attach(arguments[0]);
 
 		try {
-			machine.loadAgent(arguments[1], arguments[2]);
+			// the jar's path rides in front of the arguments: LiveInjectBoot loads the
+			// agent from it, since its own code source is frozen at the first attach
+			String jar = java.nio.file.Path.of(arguments[1]).toAbsolutePath().toString();
+			machine.loadAgent(jar, jar + "|" + arguments[2]);
 		} finally {
 			machine.detach();
 		}

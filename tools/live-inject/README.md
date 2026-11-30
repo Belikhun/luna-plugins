@@ -19,13 +19,14 @@ Two class loader traps, both handled, both silent when they bite:
 - The agent's own classes land in the target's system class loader, where a name is
   defined once per JVM: a second attach would run the first attach's agent. The
   manifest therefore names `LiveInjectBoot`, which never changes and loads
-  `LiveInjectAgent` from its jar in a fresh loader on every attach. Copy the agent
-  jar under a new file name each time as well.
+  `LiveInjectAgent` in a fresh loader on every attach, from the jar path `Attach`
+  puts in front of the arguments. The boot class itself is frozen at a JVM's first
+  attach, so it stays that small.
 
     javac --release 17 -d out LiveInjectBoot.java LiveInjectAgent.java
     printf 'Agent-Class: LiveInjectBoot\n' > manifest.txt
     jar cfm live-inject.jar manifest.txt -C out .
 
     # on the server's host, as the process owner, with the server's own JDK
-    java Attach.java <pid> live-inject-<stamp>.jar '<mod jar>|<entry class>|inject|/tmp/result.txt'
+    java Attach.java <pid> live-inject.jar '<mod jar>|<entry class>|inject|/tmp/result.txt'
     cat /tmp/result.txt
