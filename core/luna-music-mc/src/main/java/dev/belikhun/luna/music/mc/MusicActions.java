@@ -31,9 +31,6 @@ public final class MusicActions {
 	/** How many queue lines {@code /music queue} prints before "and N more". */
 	private static final int QUEUE_LINES = 10;
 
-	/** How many favorites or history lines one chat page shows. */
-	private static final int LIST_LINES = 8;
-
 	private final MusicRuntime runtime;
 
 	public MusicActions(MusicRuntime runtime) {
@@ -145,6 +142,13 @@ public final class MusicActions {
 				return;
 			}
 
+			ServerPlayer viewer = source.getPlayer();
+
+			if (viewer != null) {
+				runtime.server().execute(() -> runtime.menu().openSearch(viewer, query, tracks));
+				return;
+			}
+
 			runtime.send(source, messages().chat("search.header", MusicMessages.Args.of("query", query)));
 
 			int index = 1;
@@ -163,6 +167,13 @@ public final class MusicActions {
 	}
 
 	public void library(CommandSourceStack source) {
+		ServerPlayer viewer = source.getPlayer();
+
+		if (viewer != null) {
+			runtime.menu().openLibrary(viewer);
+			return;
+		}
+
 		List<String> names = runtime.engine().library().names();
 
 		if (names.isEmpty()) {
@@ -208,6 +219,14 @@ public final class MusicActions {
 	}
 
 	public void queue(CommandSourceStack source) {
+		ServerPlayer viewer = source.getPlayer();
+
+		// the menu is the queue, live; chat is only for the console
+		if (viewer != null) {
+			runtime.menu().open(viewer);
+			return;
+		}
+
 		SessionKey key = runtime.contextOf(source);
 		Requester requester = runtime.requester(source);
 		SessionSnapshot snapshot = runtime.engine().snapshot(key).orElse(null);
@@ -359,7 +378,10 @@ public final class MusicActions {
 				return;
 			}
 
-			runtime.send(source, likeMessage(result));
+			// a fresh like is announced to everyone hearing the song, the liker included
+			if (result.outcome() != LikeResult.Outcome.LIKED) {
+				runtime.send(source, likeMessage(result));
+			}
 		});
 	}
 
@@ -378,12 +400,8 @@ public final class MusicActions {
 		return messages().chat(key, args);
 	}
 
-	/**
-	 * Print one page of the player's favorites or history, each line with its buttons.
-	 *
-	 * @param page 1-based
-	 */
-	public void showList(CommandSourceStack source, boolean favorites, int page) {
+	/** Open the player's favorites or history. */
+	public void showList(CommandSourceStack source, boolean favorites) {
 		ServerPlayer player = source.getPlayer();
 
 		if (player == null) {
@@ -391,50 +409,7 @@ public final class MusicActions {
 			return;
 		}
 
-		String prefix = favorites ? "favorites" : "history";
-		List<PlayerTracks.Entry> entries = favorites
-			? runtime.engine().favorites(player.getUUID())
-			: runtime.engine().history(player.getUUID());
-
-		if (entries.isEmpty()) {
-			source.sendSystemMessage(messages().chat(prefix + ".empty", null));
-			return;
-		}
-
-		int pages = (entries.size() + LIST_LINES - 1) / LIST_LINES;
-		int shown = Math.max(1, Math.min(page, pages));
-		source.sendSystemMessage(messages().chat(prefix + ".header", MusicMessages.Args.of()
-			.text("count", entries.size())
-			.text("max", runtime.engine().favoritesLimit())
-			.text("page", shown)
-			.text("pages", pages)));
-
-		int first = (shown - 1) * LIST_LINES;
-
-		for (int index = first; index < Math.min(entries.size(), first + LIST_LINES); index++) {
-			PlayerTracks.Entry entry = entries.get(index);
-			source.sendSystemMessage(messages().plain(prefix + ".line", MusicMessages.Args.of()
-				.text("position", index + 1)
-				.text("title", shorten(entry.track().title(), 50))
-				.text("duration", MusicFormat.duration(entry.track()))
-				.text("ago", ago(entry.at()))
-				.raw("id", PlayerTracks.idOf(entry.track().key()))));
-		}
-
-		if (pages > 1) {
-			StringBuilder paging = new StringBuilder();
-
-			if (shown > 1) {
-				paging.append(messages().mini(prefix + ".previous", MusicMessages.Args.of("page", shown - 1)));
-			}
-
-			if (shown < pages) {
-				paging.append(paging.length() == 0 ? "" : " ");
-				paging.append(messages().mini(prefix + ".next", MusicMessages.Args.of("page", shown + 1)));
-			}
-
-			source.sendSystemMessage(messages().render(paging.toString()));
-		}
+		runtime.menu().openList(player, favorites);
 	}
 
 	/** Queue an entry of the player's favorites or history again. */

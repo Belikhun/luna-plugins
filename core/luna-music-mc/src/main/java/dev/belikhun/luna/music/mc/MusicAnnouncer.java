@@ -97,6 +97,20 @@ final class MusicAnnouncer implements MusicListener {
 	}
 
 	@Override
+	public void trackLiked(SessionKey session, TrackRequest request, UUID player, String name) {
+		Set<UUID> listeners = runtime.engine().snapshot(session)
+			.map(SessionSnapshot::listeners)
+			.orElse(Set.of());
+		Set<UUID> told = new java.util.HashSet<>(listeners);
+		told.add(player);
+
+		runtime.announceTo(told, messages().chat("announce.liked", MusicMessages.Args.of()
+			.text("player", name)
+			.text("title", request.track().title())));
+		runtime.hearts(told);
+	}
+
+	@Override
 	public void sessionStopped(SessionKey session, Requester by) {
 		var line = messages().chat("announce.stopped", MusicMessages.Args.of("by", by.name()));
 		runtime.announceTo(othersHearing(session, by), line);

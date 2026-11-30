@@ -303,6 +303,16 @@ public final class MusicRuntime implements AutoCloseable {
 		}
 	}
 
+	/** Hearts around these players, for a like; any thread. */
+	public void hearts(Collection<UUID> players) {
+		Set<UUID> copy = Set.copyOf(players);
+		server.execute(() -> {
+			if (stageSettings.particles()) {
+				stage.hearts(copy);
+			}
+		});
+	}
+
 	/** Call once per server tick, on the server thread. */
 	public void tick() {
 		ticks++;

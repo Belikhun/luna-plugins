@@ -3,7 +3,7 @@ package dev.belikhun.luna.music.mc;
 import dev.belikhun.luna.core.api.config.ConfigValues;
 import dev.belikhun.luna.core.api.config.YamlConfigFile;
 import dev.belikhun.luna.core.api.string.MiniText;
-import dev.belikhun.luna.core.mc.text.LunaTextComponents;
+import dev.belikhun.luna.music.mc.compat.MusicText;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -93,16 +93,16 @@ public final class MusicMessages {
 
 	/** A chat line: prefix plus the message. */
 	public Component chat(String key, Args args) {
-		return LunaTextComponents.mini(mini("prefix", null) + mini(key, args));
+		return MusicText.mini(mini("prefix", null) + mini(key, args));
 	}
 
 	/** A message without the chat prefix: boss bars, menu titles. */
 	public Component plain(String key, Args args) {
-		return LunaTextComponents.mini(mini(key, args));
+		return MusicText.mini(mini(key, args));
 	}
 
 	/** Render a MiniMessage string already built from templates. */
 	public Component render(String mini) {
-		return LunaTextComponents.mini(mini);
+		return MusicText.mini(mini);
 	}
 }

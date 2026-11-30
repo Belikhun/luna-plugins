@@ -1,6 +1,7 @@
 package dev.belikhun.luna.music.mc;
 
 import dev.belikhun.luna.core.mc.ui.LunaChestMenuBase;
+import dev.belikhun.luna.core.mc.ui.LunaClick;
 import dev.belikhun.luna.core.mc.ui.LunaItems;
 import dev.belikhun.luna.core.mc.ui.LunaMenuHost;
 import dev.belikhun.luna.music.api.model.Requester;
@@ -8,6 +9,8 @@ import dev.belikhun.luna.music.api.model.Track;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
+import dev.belikhun.luna.music.api.source.LocalLibrary;
+import dev.belikhun.luna.music.api.source.TrackResolver;
 import dev.belikhun.luna.music.api.store.PlayerTracks;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,6 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * {@code /music} with no arguments: the player's own session on one screen.
@@ -63,7 +68,7 @@ public final class MusicMenu {
 	private final LunaMenuHost host = new LunaMenuHost(ROWS);
 	private final LunaMenuHost lists = new LunaMenuHost(ROWS);
 	private final Map<UUID, Integer> pages = new ConcurrentHashMap<>();
-	private final Map<UUID, Integer> listPages = new ConcurrentHashMap<>();
+	private final Map<UUID, ListState> listStates = new ConcurrentHashMap<>();
 
 	MusicMenu(MusicRuntime runtime) {
 		this.runtime = runtime;
@@ -93,7 +98,7 @@ public final class MusicMenu {
 		host.forget(player);
 		lists.forget(player);
 		pages.remove(player);
-		listPages.remove(player);
+		listStates.remove(player);
 	}
 
 	void closeAll() {
@@ -171,8 +176,7 @@ public final class MusicMenu {
 		menu.setTopSlot(52, LunaItems.of("book", messages().mini("menu.history", null), messages().miniLines("menu.history-lore", MusicMessages.Args.of("count", historyCount))), () -> openList(player, false));
 		menu.setTopSlot(47, LunaItems.of("writable_book", messages().mini("menu.add", null), messages().miniLines("menu.add-lore", null)), () -> beginAdd(player));
 		menu.setTopSlot(48, LunaItems.of("bookshelf", messages().mini("menu.library", null), messages().miniLines("menu.library-lore", null)), () -> {
-			player.closeContainer();
-			runtime.actions().library(player.createCommandSourceStack());
+			openLibrary(player);
 		});
 
 		MusicMessages.Args voteArgs = MusicMessages.Args.of()
@@ -235,14 +239,157 @@ public final class MusicMenu {
 		return LunaItems.of(on ? "repeater" : "comparator", messages().mini(prefix, null), lore);
 	}
 
-	// ----- favorites and history -----
+	// ----- list screens: favorites, history, search results, the library -----
 
-	/** Open a player's favorites ({@code favorites}) or history on its first page. */
+	/** One record on a list screen and what clicking it does. */
+	private record Row(ItemStack item, Consumer<LunaClick> action) {
+	}
+
+	/** What a player's open list screen shows; rebuilt on every draw so it stays true. */
+	private static final class ListState {
+		private final Supplier<List<Row>> rows;
+		private final ItemStack empty;
+		private int page;
+
+		private ListState(Supplier<List<Row>> rows, ItemStack empty) {
+			this.rows = rows;
+			this.empty = empty;
+		}
+	}
+
+	private void openRows(ServerPlayer player, String title, ItemStack empty, Supplier<List<Row>> rows) {
+		listStates.put(player.getUUID(), new ListState(rows, empty));
+		lists.open(player, messages().render(title), menu -> renderRows(player, menu));
+	}
+
+	private void redrawRows(ServerPlayer player) {
+		lists.redraw(player, next -> renderRows(player, next));
+	}
+
+	private void renderRows(ServerPlayer player, LunaChestMenuBase menu) {
+		menu.clearTopSlots();
+		ListState state = listStates.get(player.getUUID());
+
+		if (state == null) {
+			return;
+		}
+
+		List<Row> rows = state.rows.get();
+		int pageCount = Math.max(1, (rows.size() + LIST_SLOTS - 1) / LIST_SLOTS);
+		int page = Math.min(state.page, pageCount - 1);
+		state.page = page;
+
+		for (int slot = 45; slot < 54; slot++) {
+			menu.setDecoration(slot, filler());
+		}
+
+		if (rows.isEmpty()) {
+			menu.setDecoration(22, state.empty);
+		}
+
+		for (int index = 0; index < LIST_SLOTS; index++) {
+			int position = page * LIST_SLOTS + index;
+
+			if (position >= rows.size()) {
+				break;
+			}
+
+			Row row = rows.get(position);
+			menu.setTopSlot(index, row.item(), row.action());
+		}
+
+		if (page > 0) {
+			menu.setTopSlot(45, LunaItems.of("arrow", messages().mini("menu.previous", null), List.of()), () -> {
+				state.page = page - 1;
+				redrawRows(player);
+			});
+		}
+
+		menu.setTopSlot(49, LunaItems.of("oak_door", messages().mini("menu.back", null), List.of()), () -> open(player));
+
+		if (page < pageCount - 1) {
+			menu.setTopSlot(53, LunaItems.of("arrow", messages().mini("menu.next", null), List.of()), () -> {
+				state.page = page + 1;
+				redrawRows(player);
+			});
+		}
+	}
+
+	/** Open a player's favorites ({@code favorites}) or history. */
 	public void openList(ServerPlayer player, boolean favorites) {
-		listPages.put(player.getUUID(), 0);
 		int count = entries(player, favorites).size();
 		String title = messages().mini(favorites ? "menu.favorites-title" : "menu.history-title", MusicMessages.Args.of("count", count));
-		lists.open(player, messages().render(title), menu -> renderList(player, menu, favorites));
+		ItemStack empty = favorites
+			? LunaItems.of("barrier", messages().mini("menu.favorites-empty", null), messages().miniLines("menu.favorites-empty-lore", null))
+			: LunaItems.of("barrier", messages().mini("menu.history-empty", null), List.of());
+
+		openRows(player, title, empty, () -> {
+			List<Row> rows = new ArrayList<>();
+
+			for (PlayerTracks.Entry entry : entries(player, favorites)) {
+				Track track = entry.track();
+				String target = PlayerTracks.idOf(track.key());
+
+				rows.add(new Row(listItem(player, entry, favorites), click -> {
+					if (!click.isRight()) {
+						runtime.actions().playEntry(player.createCommandSourceStack(), favorites, target);
+						return;
+					}
+
+					if (favorites) {
+						runtime.engine().unfavorite(player.getUUID(), track.key());
+					} else {
+						runtime.engine().like(player.getUUID(), track);
+					}
+
+					redrawRows(player);
+				}));
+			}
+
+			return rows;
+		});
+	}
+
+	/** Show search results as records; clicking one queues it. */
+	public void openSearch(ServerPlayer player, String query, List<Track> tracks) {
+		String title = messages().mini("menu.search-title", MusicMessages.Args.of("query", MusicActions.shorten(query, 24)));
+		ItemStack empty = LunaItems.of("barrier", messages().mini("menu.search-empty", null), List.of());
+		List<Row> rows = new ArrayList<>();
+
+		for (Track track : tracks) {
+			MusicMessages.Args args = MusicMessages.Args.of()
+				.text("title", MusicActions.shorten(track.title(), 50))
+				.text("uploader", track.uploader().isBlank() ? "?" : track.uploader())
+				.text("duration", MusicFormat.duration(track));
+			ItemStack item = LunaItems.of(discOf(track.key()), messages().mini("menu.favorite", args), messages().miniLines("menu.search-entry-lore", args));
+
+			// by URL, not the flat search hit: describing it again reads the artist
+			// and song tags, which is what finds the right lyrics
+			rows.add(new Row(item, click -> {
+				player.closeContainer();
+				runtime.actions().play(player.createCommandSourceStack(), track.url(), false);
+			}));
+		}
+
+		openRows(player, title, empty, () -> rows);
+	}
+
+	/** Show the files of the server's own library; clicking one queues it. */
+	public void openLibrary(ServerPlayer player) {
+		String title = messages().mini("menu.library-title", null);
+		ItemStack empty = LunaItems.of("barrier", messages().mini("menu.library-empty", null), messages().miniLines("menu.library-empty-lore", null));
+
+		openRows(player, title, empty, () -> {
+			List<Row> rows = new ArrayList<>();
+
+			for (String name : runtime.engine().library().names()) {
+				MusicMessages.Args args = MusicMessages.Args.of("title", MusicActions.shorten(name, 50));
+				ItemStack item = LunaItems.of(discOf(name), messages().mini("menu.favorite", args), messages().miniLines("menu.library-entry-lore", args));
+				rows.add(new Row(item, click -> runtime.actions().play(player.createCommandSourceStack(), LocalLibrary.PREFIX + name, false)));
+			}
+
+			return rows;
+		});
 	}
 
 	private List<PlayerTracks.Entry> entries(ServerPlayer player, boolean favorites) {
@@ -251,64 +398,8 @@ public final class MusicMenu {
 			: runtime.engine().history(player.getUUID());
 	}
 
-	private void renderList(ServerPlayer player, LunaChestMenuBase menu, boolean favorites) {
-		menu.clearTopSlots();
-
-		List<PlayerTracks.Entry> entries = entries(player, favorites);
-		int pageCount = Math.max(1, (entries.size() + LIST_SLOTS - 1) / LIST_SLOTS);
-		int page = Math.min(listPages.getOrDefault(player.getUUID(), 0), pageCount - 1);
-		listPages.put(player.getUUID(), page);
-
-		for (int slot = 45; slot < 54; slot++) {
-			menu.setDecoration(slot, filler());
-		}
-
-		if (entries.isEmpty()) {
-			String prefix = favorites ? "menu.favorites-empty" : "menu.history-empty";
-			List<String> lore = favorites ? messages().miniLines(prefix + "-lore", null) : List.of();
-			menu.setDecoration(22, LunaItems.of("barrier", messages().mini(prefix, null), lore));
-		}
-
-		for (int index = 0; index < LIST_SLOTS; index++) {
-			int position = page * LIST_SLOTS + index;
-
-			if (position >= entries.size()) {
-				break;
-			}
-
-			Track track = entries.get(position).track();
-			String target = PlayerTracks.idOf(track.key());
-			menu.setTopSlot(index, listItem(player, entries.get(position), favorites), click -> {
-				if (!click.isRight()) {
-					runtime.actions().playEntry(player.createCommandSourceStack(), favorites, target);
-					return;
-				}
-
-				if (favorites) {
-					runtime.engine().unfavorite(player.getUUID(), track.key());
-				} else {
-					runtime.engine().like(player.getUUID(), track);
-				}
-
-				lists.redraw(player, next -> renderList(player, next, favorites));
-			});
-		}
-
-		if (page > 0) {
-			menu.setTopSlot(45, LunaItems.of("arrow", messages().mini("menu.previous", null), List.of()), () -> {
-				listPages.put(player.getUUID(), page - 1);
-				lists.redraw(player, next -> renderList(player, next, favorites));
-			});
-		}
-
-		menu.setTopSlot(49, LunaItems.of("oak_door", messages().mini("menu.back", null), List.of()), () -> open(player));
-
-		if (page < pageCount - 1) {
-			menu.setTopSlot(53, LunaItems.of("arrow", messages().mini("menu.next", null), List.of()), () -> {
-				listPages.put(player.getUUID(), page + 1);
-				lists.redraw(player, next -> renderList(player, next, favorites));
-			});
-		}
+	private static String discOf(String key) {
+		return DISCS.get(Math.floorMod(key.hashCode(), DISCS.size()));
 	}
 
 	private ItemStack listItem(ServerPlayer player, PlayerTracks.Entry entry, boolean favorites) {
@@ -318,7 +409,7 @@ public final class MusicMenu {
 			.text("uploader", track.uploader().isBlank() ? "?" : track.uploader())
 			.text("duration", MusicFormat.duration(track))
 			.text("ago", runtime.actions().ago(entry.at()));
-		String disc = DISCS.get(Math.floorMod(track.key().hashCode(), DISCS.size()));
+		String disc = discOf(track.key());
 
 		if (favorites) {
 			return LunaItems.of(disc, messages().mini("menu.favorite", args), messages().miniLines("menu.favorite-lore", args));
@@ -352,7 +443,14 @@ public final class MusicMenu {
 			}
 
 			CommandSourceStack source = player.createCommandSourceStack();
-			runtime.actions().play(source, trimmed, false);
+
+			// a link or a library file names one thing; words are a search to pick from
+			if (TrackResolver.isUrl(trimmed) || LocalLibrary.isLocal(trimmed)) {
+				runtime.actions().play(source, trimmed, false);
+				return;
+			}
+
+			runtime.actions().search(source, trimmed);
 		});
 	}
 
@@ -426,7 +524,7 @@ public final class MusicMenu {
 			lore.add(messages().mini("menu.entry-remove", null));
 		}
 
-		String disc = DISCS.get(Math.floorMod(request.track().key().hashCode(), DISCS.size()));
+		String disc = discOf(request.track().key());
 		return LunaItems.of(disc, messages().mini("menu.entry", args), lore);
 	}
 }

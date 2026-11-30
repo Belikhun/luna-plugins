@@ -114,6 +114,9 @@ final class LyricsStage {
 	private final Map<UUID, Vec3> lastPositions = new HashMap<>();
 	private final Map<UUID, Vec3> velocities = new HashMap<>();
 	private final Map<UUID, Integer> slots = new HashMap<>();
+
+	/** Ticks of hearts each player still has coming, after somebody liked the song. */
+	private final Map<UUID, Integer> hearts = new HashMap<>();
 	private long tick;
 
 	LyricsStage(MusicRuntime runtime) {
@@ -137,6 +140,57 @@ final class LyricsStage {
 
 		cursors.keySet().retainAll(snapshots.keySet());
 		animate(snapshots, settings);
+		floatHearts();
+	}
+
+	/** How long a like's hearts keep rising around a player. */
+	private static final int HEART_TICKS = 50;
+
+	/**
+	 * Somebody liked the song: hearts rise around everyone hearing it who has
+	 * the lyrics and effects on. Server thread only.
+	 */
+	void hearts(Iterable<UUID> listeners) {
+		for (UUID listener : listeners) {
+			if (runtime.engine().lyricsVisible(listener)) {
+				hearts.put(listener, HEART_TICKS);
+			}
+		}
+	}
+
+	private void floatHearts() {
+		if (hearts.isEmpty()) {
+			return;
+		}
+
+		var each = hearts.entrySet().iterator();
+
+		while (each.hasNext()) {
+			Map.Entry<UUID, Integer> entry = each.next();
+			ServerPlayer player = runtime.server().getPlayerList().getPlayer(entry.getKey());
+			int left = entry.getValue() - 1;
+
+			if (player == null || left <= 0) {
+				each.remove();
+				continue;
+			}
+
+			entry.setValue(left);
+
+			// a few at a time over a couple of seconds reads as a flutter; all at once is a puff
+			if (left % 3 != 0) {
+				continue;
+			}
+
+			for (int count = 0; count < 2; count++) {
+				double angle = random.nextDouble() * Math.PI * 2;
+				double radius = 1.2 + random.nextDouble() * 1.8;
+				double x = player.getX() + Math.cos(angle) * radius;
+				double y = player.getY() + 0.4 + random.nextDouble() * 2.0;
+				double z = player.getZ() + Math.sin(angle) * radius;
+				MusicCompat.particles(player, ParticleTypes.HEART, x, y, z, 0.1f, 0.1f, 0.1f, 0f, 1);
+			}
+		}
 	}
 
 	private void trackMovement() {
@@ -481,6 +535,7 @@ final class LyricsStage {
 		lastPositions.remove(player);
 		velocities.remove(player);
 		slots.remove(player);
+		hearts.remove(player);
 	}
 
 	/** Take every line down now: the feature was switched off, or the server is stopping. */

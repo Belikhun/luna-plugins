@@ -21,6 +21,8 @@ dependencies {
 	compileOnly(project(":luna-core-forge"))
 	compileOnly(project(":luna-music-api"))
 	compileOnly(libs.voicechat.api)
+	// provided by luna-core's jar at runtime, unrelocated
+	compileOnly(libs.adventure.minimessage)
 }
 
 legacyForge {

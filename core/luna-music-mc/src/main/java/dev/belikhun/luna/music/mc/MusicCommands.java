@@ -107,13 +107,7 @@ public final class MusicCommands {
 			.then(Commands.literal("unlike")
 				.executes(context -> run(context, rt -> rt.actions().like(context.getSource(), false))))
 			.then(Commands.literal("favorites")
-				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), true, 1)))
-				.then(Commands.argument("page", IntegerArgumentType.integer(1))
-					.executes(context -> run(context, rt -> rt.actions().showList(
-						context.getSource(),
-						true,
-						IntegerArgumentType.getInteger(context, "page")
-					))))
+				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), true)))
 				.then(Commands.literal("play")
 					.then(Commands.argument("entry", StringArgumentType.word())
 						.executes(context -> run(context, rt -> rt.actions().playEntry(
@@ -128,13 +122,7 @@ public final class MusicCommands {
 							StringArgumentType.getString(context, "entry")
 						))))))
 			.then(Commands.literal("history")
-				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), false, 1)))
-				.then(Commands.argument("page", IntegerArgumentType.integer(1))
-					.executes(context -> run(context, rt -> rt.actions().showList(
-						context.getSource(),
-						false,
-						IntegerArgumentType.getInteger(context, "page")
-					))))
+				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), false)))
 				.then(Commands.literal("play")
 					.then(Commands.argument("entry", StringArgumentType.word())
 						.executes(context -> run(context, rt -> rt.actions().playEntry(

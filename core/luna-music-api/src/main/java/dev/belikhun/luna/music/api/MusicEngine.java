@@ -1199,18 +1199,20 @@ public final class MusicEngine implements AutoCloseable {
 
 	/** What a player hears now (or would, in their own session): null when nothing plays. */
 	public Track playingFor(UUID player) {
-		for (MusicSession session : sessions.values()) {
-			if (session.listeners().contains(player)) {
-				TrackRequest current = currentOf(session);
+		TrackRequest current = currentOf(sessionOf(player));
+		return current == null ? null : current.track();
+	}
 
-				if (current != null) {
-					return current.track();
-				}
+	/** The session a player hears, or their own context's when they hear none; null when neither plays. */
+	private MusicSession sessionOf(UUID player) {
+		for (MusicSession session : sessions.values()) {
+			if (session.listeners().contains(player) && currentOf(session) != null) {
+				return session;
 			}
 		}
 
-		TrackRequest own = currentOf(sessions.get(contextOf(player)));
-		return own == null ? null : own.track();
+		MusicSession own = sessions.get(contextOf(player));
+		return currentOf(own) == null ? null : own;
 	}
 
 	/**
@@ -1219,11 +1221,14 @@ public final class MusicEngine implements AutoCloseable {
 	 */
 	public CompletableFuture<LikeResult> like(UUID player, boolean like) {
 		return CompletableFuture.supplyAsync(() -> {
-			Track track = playingFor(player);
+			MusicSession session = sessionOf(player);
+			TrackRequest current = currentOf(session);
 
-			if (track == null) {
+			if (current == null) {
 				return new LikeResult(LikeResult.Outcome.NOTHING_PLAYING, null);
 			}
+
+			Track track = current.track();
 
 			if (!like) {
 				return favorites.remove(player, track.key()) != null
@@ -1231,7 +1236,13 @@ public final class MusicEngine implements AutoCloseable {
 					: new LikeResult(LikeResult.Outcome.NOT_LIKED, track);
 			}
 
-			return like(player, track);
+			LikeResult result = like(player, track);
+
+			if (result.outcome() == LikeResult.Outcome.LIKED) {
+				events.trackLiked(session.key(), current, player, online.getOrDefault(player, "?"));
+			}
+
+			return result;
 		}, control);
 	}
 

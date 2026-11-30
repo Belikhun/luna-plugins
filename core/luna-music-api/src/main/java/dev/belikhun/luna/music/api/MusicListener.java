@@ -29,6 +29,10 @@ public interface MusicListener {
 	default void voteCounted(SessionKey session, TrackRequest request, Requester voter, int votes, int required) {
 	}
 
+	/** A listener liked what plays. */
+	default void trackLiked(SessionKey session, TrackRequest request, java.util.UUID player, String name) {
+	}
+
 	default void sessionStopped(SessionKey session, Requester by) {
 	}
 

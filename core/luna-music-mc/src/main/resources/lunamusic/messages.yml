@@ -66,6 +66,7 @@ announce:
   stopped: "<white>{by}</white> <gray>đã dừng nhạc và xoá hàng chờ.</gray>"
   # added after now-playing's own buttons
   now-playing-like: " <click:run_command:'/music like'><hover:show_text:'<gray>Thích và lưu vào bài yêu thích</gray>'><#f472b6><u>[♥ THÍCH]</u></#f472b6></hover></click>"
+  liked: "<#f472b6>♥</#f472b6> <white>{player}</white> <gray>đã thích</gray> <white>{title}</white><gray>.</gray>"
   idle: "<gray>Hết bài trong hàng chờ.</gray> <click:suggest_command:'/music play '><hover:show_text:'<gray>Thêm một bài</gray>'><yellow><u>[THÊM BÀI]</u></yellow></hover></click>"
 
 like:
@@ -77,19 +78,11 @@ like:
   nothing: "<yellow>Không có bài nào đang phát.</yellow>"
 
 favorites:
-  header: "<#f472b6>♥</#f472b6> <#c084fc>Bài yêu thích</#c084fc> <gray>· {count}/{max} bài · trang {page}/{pages}</gray>"
-  line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa>  <click:run_command:'/music favorites play {id}'><hover:show_text:'<gray>Thêm vào hàng chờ</gray>'><green><u>[PHÁT]</u></green></hover></click> <click:run_command:'/music favorites remove {id}'><hover:show_text:'<gray>Bỏ khỏi bài yêu thích</gray>'><red><u>[BỎ]</u></red></hover></click>"
-  previous: "<click:run_command:'/music favorites {page}'><gray><u>[« TRANG TRƯỚC]</u></gray></click>"
-  next: "<click:run_command:'/music favorites {page}'><gray><u>[TRANG SAU »]</u></gray></click>"
   empty: "<gray>Bạn chưa thích bài nào. Gõ</gray> <yellow>/music like</yellow> <gray>khi đang nghe một bài.</gray>"
   not-found: "<red>Không có bài đó trong bài yêu thích.</red>"
   removed: "<gray>Đã bỏ</gray> <white>{title}</white> <gray>khỏi bài yêu thích.</gray>"
 
 history:
-  header: "<#c084fc>Đã nghe gần đây</#c084fc> <gray>· {count} bài · trang {page}/{pages}</gray>"
-  line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa> <dark_gray>· {ago}</dark_gray>  <click:run_command:'/music history play {id}'><hover:show_text:'<gray>Thêm vào hàng chờ</gray>'><green><u>[PHÁT]</u></green></hover></click> <click:run_command:'/music history like {id}'><hover:show_text:'<gray>Lưu vào bài yêu thích</gray>'><#f472b6><u>[♥]</u></#f472b6></hover></click>"
-  previous: "<click:run_command:'/music history {page}'><gray><u>[« TRANG TRƯỚC]</u></gray></click>"
-  next: "<click:run_command:'/music history {page}'><gray><u>[TRANG SAU »]</u></gray></click>"
   empty: "<gray>Bạn chưa nghe bài nào.</gray>"
   not-found: "<red>Không có bài đó trong lịch sử.</red>"
 
@@ -256,3 +249,14 @@ menu:
     - "<#f472b6>Nhấp phải để thích</#f472b6>"
   history-entry-liked: "<#f472b6>♥ Đã thích</#f472b6>"
   history-empty: "<gray>Chưa nghe bài nào</gray>"
+  search-title: "Tìm · {query}"
+  search-entry-lore:
+    - "<gray>{uploader} ·</gray> <#a78bfa>{duration}</#a78bfa>"
+    - "<green>Nhấp để thêm vào hàng chờ</green>"
+  search-empty: "<gray>Không có kết quả</gray>"
+  library-title: "Thư viện"
+  library-entry-lore:
+    - "<green>Nhấp để thêm vào hàng chờ</green>"
+  library-empty: "<gray>Thư viện trống</gray>"
+  library-empty-lore:
+    - "<gray>Thêm tệp vào config/lunamusic/library</gray>"
