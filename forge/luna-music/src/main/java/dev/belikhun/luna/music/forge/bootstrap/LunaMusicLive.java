@@ -17,11 +17,14 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -60,7 +63,51 @@ public final class LunaMusicLive {
 			return "FAIL already injected";
 		}
 
-		return server.submit(() -> start(server)).get(60, TimeUnit.SECONDS);
+		return server.submit(() -> {
+			String stopped = stopLoadedMod();
+			String started = start(server);
+
+			return stopped.isEmpty()
+				? started
+				: started + " (" + stopped + ")";
+		}).get(60, TimeUnit.SECONDS);
+	}
+
+	/**
+	 * Shut down the copy FML loaded at boot, if there is one. Its runtime is an
+	 * instance field of its own mod object, a different class from ours, so the
+	 * agent's static eject never reaches it and two engines would play at once.
+	 * Its listeners check that field first, so clearing it quiets them; its
+	 * command nodes are taken over by ours when we register.
+	 */
+	private static String stopLoadedMod() {
+		try {
+			Optional<? extends ModContainer> container = ModList.get().getModContainerById(LunaMusicForgeMod.MOD_ID);
+
+			if (container.isEmpty()) {
+				return "";
+			}
+
+			Object mod = container.get().getMod();
+
+			if (mod == null) {
+				return "";
+			}
+
+			Field field = mod.getClass().getDeclaredField("runtime");
+			field.setAccessible(true);
+			Object current = field.get(mod);
+
+			if (current == null) {
+				return "";
+			}
+
+			field.set(mod, null);
+			current.getClass().getMethod("close").invoke(current);
+			return "stopped the FML-loaded copy";
+		} catch (ReflectiveOperationException | RuntimeException exception) {
+			return "could not stop the FML-loaded copy: " + exception;
+		}
 	}
 
 	/**
