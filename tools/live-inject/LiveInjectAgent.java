@@ -18,6 +18,12 @@ import java.nio.file.Path;
  * entry point does whatever FML would have (event listeners, commands); this
  * agent only gets its classes in and reports what it said.
  *
+ * Classes the jar carries are loaded from the jar first, everything else from
+ * the game. Parent-first is what a URLClassLoader does by default, and it is
+ * wrong here as soon as FML loaded an older copy of the same mod at boot: the
+ * game loader already knows every class name in the jar, so the "new" copy
+ * would quietly be the old code running a second time.
+ *
  * Arguments, separated by '|': jar path, class name, static method (no
  * arguments, returns a String), file to write the result to.
  */
@@ -33,7 +39,7 @@ public final class LiveInjectAgent {
 		try {
 			String ejected = ejectPrevious(instrumentation, parts[1]);
 			ClassLoader game = gameLoader();
-			URLClassLoader loader = new URLClassLoader(new URL[] {Path.of(parts[0]).toUri().toURL()}, game);
+			URLClassLoader loader = new JarFirstLoader(Path.of(parts[0]).toUri().toURL(), game);
 			Class<?> entry = Class.forName(parts[1], true, loader);
 			Method method = entry.getMethod(parts[2]);
 			outcome = String.valueOf(method.invoke(null)) + (ejected.isEmpty() ? "" : " (previous copy: " + ejected + ")");
@@ -107,6 +113,48 @@ public final class LiveInjectAgent {
 		}, server).get(60, java.util.concurrent.TimeUnit.SECONDS);
 
 		return "ejected (legacy)";
+	}
+
+	/**
+	 * A loader that answers from its own jar before asking the game: for every
+	 * class the jar carries, and for its resources (the shipped config and
+	 * messages), so the new copy reads its own defaults too.
+	 */
+	private static final class JarFirstLoader extends URLClassLoader {
+		static {
+			registerAsParallelCapable();
+		}
+
+		JarFirstLoader(URL jar, ClassLoader parent) {
+			super(new URL[] {jar}, parent);
+		}
+
+		@Override
+		protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+			synchronized (getClassLoadingLock(name)) {
+				Class<?> loaded = findLoadedClass(name);
+
+				if (loaded == null && findResource(name.replace('.', '/') + ".class") != null) {
+					loaded = findClass(name);
+				}
+
+				if (loaded == null) {
+					return super.loadClass(name, resolve);
+				}
+
+				if (resolve) {
+					resolveClass(loaded);
+				}
+
+				return loaded;
+			}
+		}
+
+		@Override
+		public URL getResource(String name) {
+			URL own = findResource(name);
+			return own != null ? own : super.getResource(name);
+		}
 	}
 
 	private static ClassLoader gameLoader() {

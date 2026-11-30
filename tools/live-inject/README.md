@@ -7,12 +7,25 @@ The mod supplies a static `String inject()` entry point that does what its FML
 bootstrap would (see `forge/luna-music/.../LunaMusicLive.java`). Classes loaded this
 way cannot be unloaded; a restart is the only undo. Injecting again is supported:
 the agent first calls the previous copy's static `eject()`, which shuts it down, and
-the new copy's commands replace the old ones in the dispatcher.
+the new copy's commands replace the old ones in the dispatcher. luna-music's
+`inject()` also stops the copy FML loaded at boot, whose runtime lives on its mod
+object where no static `eject()` reaches.
 
-    javac --release 17 -d out LiveInjectAgent.java
-    printf 'Agent-Class: LiveInjectAgent\n' > manifest.txt
+Two class loader traps, both handled, both silent when they bite:
+
+- The mod jar is loaded **jar-first**. A plain child `URLClassLoader` asks the game
+  first, and once FML has loaded an older copy of the mod the game knows every class
+  name in the jar, so the "new" copy is the old code started a second time.
+- The agent's own classes land in the target's system class loader, where a name is
+  defined once per JVM: a second attach would run the first attach's agent. The
+  manifest therefore names `LiveInjectBoot`, which never changes and loads
+  `LiveInjectAgent` from its jar in a fresh loader on every attach. Copy the agent
+  jar under a new file name each time as well.
+
+    javac --release 17 -d out LiveInjectBoot.java LiveInjectAgent.java
+    printf 'Agent-Class: LiveInjectBoot\n' > manifest.txt
     jar cfm live-inject.jar manifest.txt -C out .
 
     # on the server's host, as the process owner, with the server's own JDK
-    java Attach.java <pid> live-inject.jar '<mod jar>|<entry class>|inject|/tmp/result.txt'
+    java Attach.java <pid> live-inject-<stamp>.jar '<mod jar>|<entry class>|inject|/tmp/result.txt'
     cat /tmp/result.txt
