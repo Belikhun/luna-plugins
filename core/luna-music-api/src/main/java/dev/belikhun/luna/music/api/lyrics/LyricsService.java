@@ -54,6 +54,9 @@ public final class LyricsService {
 	/** A miss is asked again after this long: somebody may have uploaded lyrics since. */
 	private static final long MISS_RETRY_MILLIS = 24 * 3600 * 1000L;
 
+	private static final String SIMPMUSIC = "SimpMusic";
+	private static final String LRCLIB = "LRCLIB";
+
 	private final LunaLogger logger;
 	private final Executor executor;
 	private final HttpClient http;
@@ -103,16 +106,17 @@ public final class LyricsService {
 		Path wordFile = directory().resolve(stem + ".yml");
 		Path lineFile = directory().resolve(stem + ".lrc");
 		Path missFile = directory().resolve(stem + ".none");
+		Path sourceFile = directory().resolve(stem + ".src");
 
 		try {
 			if (Files.isRegularFile(wordFile)) {
 				touch(wordFile);
-				return Optional.ofNullable(LyricsfileParser.parse(Files.readString(wordFile, StandardCharsets.UTF_8)));
+				return credited(LyricsfileParser.parse(Files.readString(wordFile, StandardCharsets.UTF_8)), sourceFile, LRCLIB);
 			}
 
 			if (Files.isRegularFile(lineFile)) {
 				touch(lineFile);
-				return Optional.ofNullable(LrcParser.parse(Files.readString(lineFile, StandardCharsets.UTF_8)));
+				return credited(LrcParser.parse(Files.readString(lineFile, StandardCharsets.UTF_8)), sourceFile, "");
 			}
 
 			if (Files.isRegularFile(missFile)
@@ -129,8 +133,9 @@ public final class LyricsService {
 
 			if (video != null && video.wordTimed()) {
 				Files.writeString(lineFile, videoLrc, StandardCharsets.UTF_8);
+				Files.writeString(sourceFile, SIMPMUSIC, StandardCharsets.UTF_8);
 				Files.deleteIfExists(missFile);
-				return Optional.of(video);
+				return Optional.of(video.from(SIMPMUSIC));
 			}
 
 			JsonObject record = search(track);
@@ -141,15 +146,17 @@ public final class LyricsService {
 
 				if (lyrics != null) {
 					Files.writeString(wordFile, yaml, StandardCharsets.UTF_8);
+					Files.writeString(sourceFile, LRCLIB, StandardCharsets.UTF_8);
 					Files.deleteIfExists(missFile);
-					return Optional.of(lyrics);
+					return Optional.of(lyrics.from(LRCLIB));
 				}
 			}
 
 			if (video != null) {
 				Files.writeString(lineFile, videoLrc, StandardCharsets.UTF_8);
+				Files.writeString(sourceFile, SIMPMUSIC, StandardCharsets.UTF_8);
 				Files.deleteIfExists(missFile);
-				return Optional.of(video);
+				return Optional.of(video.from(SIMPMUSIC));
 			}
 
 			String lrc = record == null ? "" : string(record, "syncedLyrics");
@@ -161,8 +168,9 @@ public final class LyricsService {
 			}
 
 			Files.writeString(lineFile, lrc, StandardCharsets.UTF_8);
+			Files.writeString(sourceFile, LRCLIB, StandardCharsets.UTF_8);
 			Files.deleteIfExists(missFile);
-			return Optional.of(lyrics);
+			return Optional.of(lyrics.from(LRCLIB));
 		} catch (IOException exception) {
 			logger.warn("Không lấy được lời bài hát cho " + track.title() + ": " + exception.getMessage());
 			return Optional.empty();
@@ -170,6 +178,30 @@ public final class LyricsService {
 			Thread.currentThread().interrupt();
 			return Optional.empty();
 		}
+	}
+
+	/**
+	 * Lyrics read back from the cache, with the service that supplied them:
+	 * kept in a small file of its own, since neither cached format has a place
+	 * for it. A file cached before sources were recorded gets the fallback.
+	 */
+	private static Optional<Lyrics> credited(Lyrics lyrics, Path sourceFile, String fallback) {
+		if (lyrics == null) {
+			return Optional.empty();
+		}
+
+		String source = fallback;
+
+		try {
+			if (Files.isRegularFile(sourceFile)) {
+				touch(sourceFile);
+				source = Files.readString(sourceFile, StandardCharsets.UTF_8).strip();
+			}
+		} catch (IOException ignored) {
+			// the lyrics still play; they are just not credited
+		}
+
+		return Optional.of(lyrics.from(source));
 	}
 
 	/**

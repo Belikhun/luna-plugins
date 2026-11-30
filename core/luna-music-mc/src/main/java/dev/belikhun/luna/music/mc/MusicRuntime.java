@@ -49,7 +49,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private final MusicMenu menu;
 	private final MusicActions actions;
 	private final LyricsStage stage;
-	private boolean stageFailed;
+	private volatile boolean stageFailed;
 	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 6.5f, 1.5f, 110, true);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
@@ -303,6 +303,11 @@ public final class MusicRuntime implements AutoCloseable {
 		if (prompts != null) {
 			prompts.cancel(player.getUUID());
 		}
+	}
+
+	/** Whether lyrics are drawn in the world at all, by config. */
+	public boolean lyricsShown() {
+		return stageSettings.lyrics() && !stageFailed;
 	}
 
 	/** Hearts around these players, for a like; any thread. */

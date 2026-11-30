@@ -29,6 +29,10 @@ public interface MusicListener {
 	default void voteCounted(SessionKey session, TrackRequest request, Requester voter, int votes, int required) {
 	}
 
+	/** The track that just started has synced lyrics. */
+	default void lyricsFound(SessionKey session, TrackRequest request, dev.belikhun.luna.music.api.lyrics.Lyrics lyrics) {
+	}
+
 	/** A listener liked what plays. */
 	default void trackLiked(SessionKey session, TrackRequest request, java.util.UUID player, String name) {
 	}

@@ -1,6 +1,7 @@
 package dev.belikhun.luna.music.mc;
 
 import dev.belikhun.luna.music.api.MusicListener;
+import dev.belikhun.luna.music.api.lyrics.Lyrics;
 import dev.belikhun.luna.music.api.model.Requester;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 import dev.belikhun.luna.music.api.session.SessionKey;
@@ -94,6 +95,30 @@ final class MusicAnnouncer implements MusicListener {
 			.text("votes", votes)
 			.text("required", required));
 		runtime.announceTo(othersHearing(session, voter), line);
+	}
+
+	@Override
+	public void lyricsFound(SessionKey session, TrackRequest request, Lyrics lyrics) {
+		if (!runtime.lyricsShown()) {
+			return;
+		}
+
+		Set<UUID> watching = runtime.engine().snapshot(session)
+			.map(SessionSnapshot::listeners)
+			.orElse(Set.of())
+			.stream()
+			.filter(player -> runtime.engine().lyricsVisible(player))
+			.collect(java.util.stream.Collectors.toSet());
+
+		if (watching.isEmpty()) {
+			return;
+		}
+
+		String timing = messages().mini(lyrics.wordTimed() ? "lyrics.timing.words" : "lyrics.timing.lines", null);
+		String key = lyrics.source().isBlank() ? "announce.lyrics-unknown" : "announce.lyrics";
+		runtime.announceTo(watching, messages().chat(key, MusicMessages.Args.of()
+			.text("source", lyrics.source())
+			.mini("timing", timing)));
 	}
 
 	@Override

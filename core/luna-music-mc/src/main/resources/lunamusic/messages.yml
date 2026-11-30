@@ -66,6 +66,9 @@ announce:
   stopped: "<white>{by}</white> <gray>đã dừng nhạc và xoá hàng chờ.</gray>"
   # added after now-playing's own buttons
   now-playing-like: " <click:run_command:'/music like'><hover:show_text:'<gray>Thích và lưu vào bài yêu thích</gray>'><#f472b6><u>[♥ THÍCH]</u></#f472b6></hover></click>"
+  # said when a song that has synced lyrics starts, to those with lyrics on
+  lyrics: "<gray>Lời bài hát từ</gray> <white>{source}</white> <dark_gray>·</dark_gray> {timing}"
+  lyrics-unknown: "<gray>Bài này có lời</gray> <dark_gray>·</dark_gray> {timing}"
   liked: "<#f472b6>♥</#f472b6> <white>{player}</white> <gray>đã thích</gray> <white>{title}</white><gray>.</gray>"
   idle: "<gray>Hết bài trong hàng chờ.</gray> <click:suggest_command:'/music play '><hover:show_text:'<gray>Thêm một bài</gray>'><yellow><u>[THÊM BÀI]</u></yellow></hover></click>"
 
@@ -133,6 +136,9 @@ lyrics:
   off: "<gray>Đã tắt lời bài hát và hiệu ứng.</gray> <click:run_command:'/music lyrics on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
   offset: "<gray>Đã lệch lời bài hát <white>{seconds}</white> giây.</gray>"
   none: "<yellow>Bài đang phát không có lời.</yellow>"
+  timing:
+    words: "<#e9d5ff>khớp từng từ</#e9d5ff>"
+    lines: "<#a78bfa>khớp từng dòng</#a78bfa>"
   # how the words of a floating line look: already sung, being sung, still to come
   style:
     sung: "<#e9d5ff>"

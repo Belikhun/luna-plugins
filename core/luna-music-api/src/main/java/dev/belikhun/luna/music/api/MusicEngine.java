@@ -829,8 +829,16 @@ public final class MusicEngine implements AutoCloseable {
 
 		recordHeard(session, request);
 
-		lyrics.find(request.track()).thenAccept(found -> playback.lyrics(found.orElse(null)));
 		events.trackStarted(session.snapshot(config.skipRatio()), request);
+		lyrics.find(request.track()).thenAcceptAsync(found -> {
+			playback.lyrics(found.orElse(null));
+
+			// usually known before the track starts, since the lookup begins when
+			// it is queued; said only while it is still the one playing
+			if (found.isPresent() && session.playback() == playback) {
+				events.lyricsFound(session.key(), request, found.get());
+			}
+		}, control);
 		prepareStandby(session);
 		// picked while this one plays, so the gapless standby can open it too
 		maybeAutoplay(session);
