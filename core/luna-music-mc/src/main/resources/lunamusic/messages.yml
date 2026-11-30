@@ -20,6 +20,12 @@ help:
   - "<yellow>/music on</yellow> · <yellow>/music off</yellow> <gray>bật hoặc tắt nhạc cho riêng bạn</gray>"
   - "<yellow>/music lyrics</yellow> <gray>bật hoặc tắt lời bài hát và hiệu ứng quanh bạn</gray>"
   - "<gray>Trong một nhóm voice, nhóm có hàng chờ riêng; ngoài nhóm là {server}.</gray>"
+# shown after help; its own key so an existing messages.yml picks it up
+help-more:
+  - "<yellow>/music like</yellow> · <yellow>/music unlike</yellow> <gray>thích bài đang phát, lưu vào bài yêu thích</gray>"
+  - "<yellow>/music favorites</yellow> <gray>xem và phát lại bài yêu thích</gray>"
+  - "<yellow>/music history</yellow> <gray>các bài bạn đã nghe, nhấp để phát lại</gray>"
+  - "<yellow>/music autoplay</yellow> <gray>bật hoặc tắt tự phát bài gợi ý khi hết hàng chờ</gray>"
 help-admin:
   - "<gold>Quản trị:</gold> <yellow>/music playnext <bài></yellow> <gray>phát ngay sau bài này</gray> · <yellow>/music pause</yellow> · <yellow>/music resume</yellow> · <yellow>/music stop</yellow> · <yellow>/music volume <0-200></yellow> · <yellow>/music reload</yellow>"
 
@@ -58,7 +64,49 @@ announce:
   vote: "<white>{voter}</white> <gray>muốn bỏ qua</gray> <white>{title}</white> <gray>({votes}/{required})</gray>  <click:run_command:'/music skip'><hover:show_text:'<gray>Bỏ phiếu</gray>'><yellow><u>[ĐỒNG Ý]</u></yellow></hover></click>"
   removed: "<white>{by}</white> <gray>đã xoá</gray> <white>{title}</white> <gray>khỏi hàng chờ.</gray>"
   stopped: "<white>{by}</white> <gray>đã dừng nhạc và xoá hàng chờ.</gray>"
+  # added after now-playing's own buttons
+  now-playing-like: " <click:run_command:'/music like'><hover:show_text:'<gray>Thích và lưu vào bài yêu thích</gray>'><#f472b6><u>[♥ THÍCH]</u></#f472b6></hover></click>"
   idle: "<gray>Hết bài trong hàng chờ.</gray> <click:suggest_command:'/music play '><hover:show_text:'<gray>Thêm một bài</gray>'><yellow><u>[THÊM BÀI]</u></yellow></hover></click>"
+
+like:
+  liked: "<#f472b6>♥</#f472b6> <gray>Đã thích</gray> <white>{title}</white><gray>, đã lưu vào bài yêu thích.</gray> <click:run_command:'/music favorites'><hover:show_text:'<gray>Xem bài yêu thích</gray>'><aqua><u>[YÊU THÍCH]</u></aqua></hover></click>"
+  already: "<gray>Bạn đã thích</gray> <white>{title}</white> <gray>rồi.</gray> <click:run_command:'/music unlike'><hover:show_text:'<gray>Bỏ khỏi bài yêu thích</gray>'><red><u>[BỎ THÍCH]</u></red></hover></click>"
+  unliked: "<gray>Đã bỏ thích</gray> <white>{title}</white><gray>.</gray>"
+  not-liked: "<yellow>Bạn chưa thích</yellow> <white>{title}</white><yellow>.</yellow>"
+  full: "<red>Danh sách yêu thích đã đầy ({max} bài).</red> <gray>Bỏ bớt trong</gray> <yellow>/music favorites</yellow><gray>.</gray>"
+  nothing: "<yellow>Không có bài nào đang phát.</yellow>"
+
+favorites:
+  header: "<#f472b6>♥</#f472b6> <#c084fc>Bài yêu thích</#c084fc> <gray>· {count}/{max} bài · trang {page}/{pages}</gray>"
+  line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa>  <click:run_command:'/music favorites play {id}'><hover:show_text:'<gray>Thêm vào hàng chờ</gray>'><green><u>[PHÁT]</u></green></hover></click> <click:run_command:'/music favorites remove {id}'><hover:show_text:'<gray>Bỏ khỏi bài yêu thích</gray>'><red><u>[BỎ]</u></red></hover></click>"
+  previous: "<click:run_command:'/music favorites {page}'><gray><u>[« TRANG TRƯỚC]</u></gray></click>"
+  next: "<click:run_command:'/music favorites {page}'><gray><u>[TRANG SAU »]</u></gray></click>"
+  empty: "<gray>Bạn chưa thích bài nào. Gõ</gray> <yellow>/music like</yellow> <gray>khi đang nghe một bài.</gray>"
+  not-found: "<red>Không có bài đó trong bài yêu thích.</red>"
+  removed: "<gray>Đã bỏ</gray> <white>{title}</white> <gray>khỏi bài yêu thích.</gray>"
+
+history:
+  header: "<#c084fc>Đã nghe gần đây</#c084fc> <gray>· {count} bài · trang {page}/{pages}</gray>"
+  line: "<gray>{position}.</gray> <white>{title}</white> <gray>·</gray> <#a78bfa>{duration}</#a78bfa> <dark_gray>· {ago}</dark_gray>  <click:run_command:'/music history play {id}'><hover:show_text:'<gray>Thêm vào hàng chờ</gray>'><green><u>[PHÁT]</u></green></hover></click> <click:run_command:'/music history like {id}'><hover:show_text:'<gray>Lưu vào bài yêu thích</gray>'><#f472b6><u>[♥]</u></#f472b6></hover></click>"
+  previous: "<click:run_command:'/music history {page}'><gray><u>[« TRANG TRƯỚC]</u></gray></click>"
+  next: "<click:run_command:'/music history {page}'><gray><u>[TRANG SAU »]</u></gray></click>"
+  empty: "<gray>Bạn chưa nghe bài nào.</gray>"
+  not-found: "<red>Không có bài đó trong lịch sử.</red>"
+
+# how long ago, in history lines
+ago:
+  now: "vừa xong"
+  minutes: "{n} phút trước"
+  hours: "{n} giờ trước"
+  days: "{n} ngày trước"
+
+autoplay:
+  on: "<green>Đã bật tự phát</green> <gray>cho {session}: hết hàng chờ sẽ phát bài gợi ý.</gray>"
+  off: "<gray>Đã tắt tự phát cho {session}.</gray>"
+  status-on: "<gray>Tự phát của {session} đang</gray> <green>bật</green><gray>.</gray> <click:run_command:'/music autoplay off'><yellow><u>[TẮT]</u></yellow></click>"
+  status-off: "<gray>Tự phát của {session} đang</gray> <red>tắt</red><gray>.</gray> <click:run_command:'/music autoplay on'><yellow><u>[BẬT]</u></yellow></click>"
+  disabled: "<yellow>Tự phát đang bị tắt trên máy chủ này.</yellow>"
+  not-allowed: "<red>Chỉ quản trị viên mới đổi được tự phát của {session}.</red>"
 
 skip:
   nothing: "<yellow>Không có bài nào đang phát.</yellow>"
@@ -170,3 +218,41 @@ menu:
   library: "<aqua>Thư viện</aqua>"
   library-lore:
     - "<gray>Các tệp có sẵn trên máy chủ</gray>"
+  like: "<#f472b6>♥ Thích bài này</#f472b6>"
+  like-lore:
+    - "<gray>Lưu vào bài yêu thích của bạn</gray>"
+  liked: "<#f472b6>♥ Đã thích</#f472b6>"
+  liked-lore:
+    - "<gray>Nhấp để bỏ thích</gray>"
+  like-nothing: "<gray>♥ Không có bài để thích</gray>"
+  favorites: "<#f472b6>Bài yêu thích</#f472b6>"
+  favorites-lore:
+    - "<gray>{count} bài · nhấp để xem và phát lại</gray>"
+  autoplay-on: "<green>Tự phát: bật</green>"
+  autoplay-on-lore:
+    - "<gray>Hết hàng chờ sẽ phát bài gợi ý</gray>"
+    - "<gray>Nhấp để tắt</gray>"
+  autoplay-off: "<red>Tự phát: tắt</red>"
+  autoplay-off-lore:
+    - "<gray>Nhấp để bật</gray>"
+  autoplay-locked: "<dark_gray>Chỉ quản trị viên đổi được</dark_gray>"
+  favorites-title: "Bài yêu thích · {count}"
+  favorite: "<white>{title}</white>"
+  favorite-lore:
+    - "<gray>{uploader} ·</gray> <#a78bfa>{duration}</#a78bfa>"
+    - "<green>Nhấp trái để thêm vào hàng chờ</green>"
+    - "<red>Nhấp phải để bỏ thích</red>"
+  favorites-empty: "<gray>Chưa có bài yêu thích</gray>"
+  favorites-empty-lore:
+    - "<gray>Nhấp ♥ khi đang nghe một bài</gray>"
+  back: "<gray>Quay lại</gray>"
+  history: "<aqua>Đã nghe gần đây</aqua>"
+  history-lore:
+    - "<gray>{count} bài · nhấp để xem và phát lại</gray>"
+  history-title: "Đã nghe gần đây · {count}"
+  history-entry-lore:
+    - "<gray>{uploader} ·</gray> <#a78bfa>{duration}</#a78bfa> <dark_gray>· {ago}</dark_gray>"
+    - "<green>Nhấp trái để thêm vào hàng chờ</green>"
+    - "<#f472b6>Nhấp phải để thích</#f472b6>"
+  history-entry-liked: "<#f472b6>♥ Đã thích</#f472b6>"
+  history-empty: "<gray>Chưa nghe bài nào</gray>"

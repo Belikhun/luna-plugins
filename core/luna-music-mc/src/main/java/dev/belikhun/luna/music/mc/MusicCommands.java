@@ -102,6 +102,58 @@ public final class MusicCommands {
 							context.getSource(),
 							DoubleArgumentType.getDouble(context, "seconds")
 						))))))
+			.then(Commands.literal("like")
+				.executes(context -> run(context, rt -> rt.actions().like(context.getSource(), true))))
+			.then(Commands.literal("unlike")
+				.executes(context -> run(context, rt -> rt.actions().like(context.getSource(), false))))
+			.then(Commands.literal("favorites")
+				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), true, 1)))
+				.then(Commands.argument("page", IntegerArgumentType.integer(1))
+					.executes(context -> run(context, rt -> rt.actions().showList(
+						context.getSource(),
+						true,
+						IntegerArgumentType.getInteger(context, "page")
+					))))
+				.then(Commands.literal("play")
+					.then(Commands.argument("entry", StringArgumentType.word())
+						.executes(context -> run(context, rt -> rt.actions().playEntry(
+							context.getSource(),
+							true,
+							StringArgumentType.getString(context, "entry")
+						)))))
+				.then(Commands.literal("remove")
+					.then(Commands.argument("entry", StringArgumentType.word())
+						.executes(context -> run(context, rt -> rt.actions().removeFavorite(
+							context.getSource(),
+							StringArgumentType.getString(context, "entry")
+						))))))
+			.then(Commands.literal("history")
+				.executes(context -> run(context, rt -> rt.actions().showList(context.getSource(), false, 1)))
+				.then(Commands.argument("page", IntegerArgumentType.integer(1))
+					.executes(context -> run(context, rt -> rt.actions().showList(
+						context.getSource(),
+						false,
+						IntegerArgumentType.getInteger(context, "page")
+					))))
+				.then(Commands.literal("play")
+					.then(Commands.argument("entry", StringArgumentType.word())
+						.executes(context -> run(context, rt -> rt.actions().playEntry(
+							context.getSource(),
+							false,
+							StringArgumentType.getString(context, "entry")
+						)))))
+				.then(Commands.literal("like")
+					.then(Commands.argument("entry", StringArgumentType.word())
+						.executes(context -> run(context, rt -> rt.actions().likeFromHistory(
+							context.getSource(),
+							StringArgumentType.getString(context, "entry")
+						))))))
+			.then(Commands.literal("autoplay")
+				.executes(context -> run(context, rt -> rt.actions().autoplay(context.getSource(), null)))
+				.then(Commands.literal("on")
+					.executes(context -> run(context, rt -> rt.actions().autoplay(context.getSource(), true))))
+				.then(Commands.literal("off")
+					.executes(context -> run(context, rt -> rt.actions().autoplay(context.getSource(), false)))))
 			.then(Commands.literal("playnext")
 				.requires(this::isAdmin)
 				.then(Commands.argument("track", StringArgumentType.greedyString())

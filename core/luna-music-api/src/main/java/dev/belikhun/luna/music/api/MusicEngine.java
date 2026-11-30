@@ -7,6 +7,7 @@ import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.music.api.audio.PcmDecoder;
 import dev.belikhun.luna.music.api.cache.AudioCache;
 import dev.belikhun.luna.music.api.lyrics.LyricsService;
+import dev.belikhun.luna.music.api.model.LikeResult;
 import dev.belikhun.luna.music.api.model.RemoveResult;
 import dev.belikhun.luna.music.api.model.RequestResult;
 import dev.belikhun.luna.music.api.model.Requester;
@@ -20,9 +21,11 @@ import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
 import dev.belikhun.luna.music.api.session.SkipVote;
 import dev.belikhun.luna.music.api.source.LocalLibrary;
+import dev.belikhun.luna.music.api.source.Recommender;
 import dev.belikhun.luna.music.api.source.SourceException;
 import dev.belikhun.luna.music.api.source.TrackResolver;
 import dev.belikhun.luna.music.api.source.YtDlp;
+import dev.belikhun.luna.music.api.store.PlayerTracks;
 import dev.belikhun.luna.music.api.store.ListenerPrefs;
 import dev.belikhun.luna.music.api.store.RequestLog;
 import dev.belikhun.luna.music.api.voice.SessionChannel;
@@ -68,6 +71,9 @@ public final class MusicEngine implements AutoCloseable {
 	/** How long a fresh decoder may take to produce its first frames. loudnorm alone buffers about 3 s. */
 	private static final long PRIME_TIMEOUT_MILLIS = 15_000;
 
+	/** How many recently started tracks autoplay steers clear of, per session. */
+	private static final int RECENT_TRACKS = 50;
+
 	private final LunaLogger logger;
 	private final MusicListener events;
 	private final ScheduledExecutorService control;
@@ -80,6 +86,8 @@ public final class MusicEngine implements AutoCloseable {
 	private final ListenerPrefs lyricsPrefs;
 	private final LyricsService lyrics;
 	private final RequestLog history;
+	private final PlayerTracks favorites;
+	private final PlayerTracks heard;
 	private final FramePump pump;
 
 	private volatile MusicConfig config;
@@ -87,6 +95,7 @@ public final class MusicEngine implements AutoCloseable {
 	private volatile LocalLibrary library;
 	private volatile YtDlp ytDlp;
 	private volatile AudioCache cache;
+	private volatile Recommender recommender;
 	private volatile VoicechatServerApi voice;
 	private long refreshCount;
 
@@ -102,6 +111,8 @@ public final class MusicEngine implements AutoCloseable {
 		this.lyricsPrefs = new ListenerPrefs(dataDirectory.resolve("lyrics.json"), config.lyricsByDefault());
 		this.lyrics = new LyricsService(logger, config, work);
 		this.history = new RequestLog(dataDirectory.resolve("history.ndjson"));
+		this.favorites = new PlayerTracks(dataDirectory.resolve("favorites"), config.favoritesMax());
+		this.heard = new PlayerTracks(dataDirectory.resolve("history"), config.historyMax());
 		apply(config);
 		this.pump = new FramePump(sessions::values, this::onPlaybackEnded, config.maxLiveSeconds());
 		this.control.scheduleWithFixedDelay(this::guarded, 1, 1, TimeUnit.SECONDS);
@@ -113,6 +124,9 @@ public final class MusicEngine implements AutoCloseable {
 		this.library = new LocalLibrary(next);
 		this.resolver = new TrackResolver(ytDlp, library);
 		this.cache = new AudioCache(next, ytDlp, work);
+		this.recommender = new Recommender(ytDlp);
+		this.favorites.limit(next.favoritesMax());
+		this.heard.limit(next.historyMax());
 		this.prefs.listeningByDefault(next.listeningByDefault());
 		this.lyricsPrefs.listeningByDefault(next.lyricsByDefault());
 		this.lyrics.config(next);
@@ -352,6 +366,22 @@ public final class MusicEngine implements AutoCloseable {
 			});
 	}
 
+	/**
+	 * Queue a track already described, such as a favorite: no lookup, the same
+	 * limits as any request.
+	 */
+	public CompletableFuture<RequestResult> request(Requester requester, SessionKey key, Track track, boolean next) {
+		return CompletableFuture.supplyAsync(() -> {
+			RequestResult refused = precheck(requester, key);
+
+			if (refused != null) {
+				return refused;
+			}
+
+			return enqueue(requester, key, track, next);
+		}, control);
+	}
+
 	private SessionKey contextFor(Requester requester) {
 		return requester.isConsole() ? SessionKey.SERVER : contextOf(requester.id());
 	}
@@ -429,12 +459,21 @@ public final class MusicEngine implements AutoCloseable {
 
 		MusicSession session = sessionFor(key);
 
-		if (isPlayingOrQueued(session, track.key())) {
-			return RequestResult.of(RequestResult.Outcome.DUPLICATE, key, "");
-		}
-
 		if (!requester.admin() && session.queue().countFor(requester) >= current.maxPendingPerPlayer()) {
 			return RequestResult.of(RequestResult.Outcome.PENDING_LIMIT, key, Integer.toString(current.maxPendingPerPlayer()));
+		}
+
+		// a person asking takes over from autoplay: its waiting pick goes, and a
+		// stopped session may pick again once this has played
+		boolean hadPick = clearAutoplayPicks(session);
+		session.autoplayHalted(false);
+
+		if (isPlayingOrQueued(session, track.key())) {
+			if (hadPick) {
+				maybeAutoplay(session);
+			}
+
+			return RequestResult.of(RequestResult.Outcome.DUPLICATE, key, "");
 		}
 
 		TrackRequest request = TrackRequest.of(track, requester);
@@ -493,7 +532,11 @@ public final class MusicEngine implements AutoCloseable {
 				return SkipResult.of(SkipResult.Outcome.NOTHING_PLAYING, null);
 			}
 
-			if (requester.admin() || current.requestedBy(requester)) {
+			boolean unclaimed = current.requester().isAutoplay()
+				&& requester.id() != null
+				&& session.listeners().contains(requester.id());
+
+			if (requester.admin() || current.requestedBy(requester) || unclaimed) {
 				skipNow(session, current, requester, false);
 				return SkipResult.of(SkipResult.Outcome.SKIPPED, current);
 			}
@@ -603,6 +646,8 @@ public final class MusicEngine implements AutoCloseable {
 			}
 
 			session.queue().clear();
+			session.autoplayHalted(true);
+			session.autoplayToken(0);
 			history.record("stopped", key, currentOf(session), by.name());
 			events.sessionStopped(key, by);
 			advance(session);
@@ -643,8 +688,19 @@ public final class MusicEngine implements AutoCloseable {
 			}
 
 			session.markIdle(System.currentTimeMillis());
+			boolean picking = maybeAutoplay(session);
+
+			// a pick from the radio already in hand has started loading through advance()
+			if (session.active()) {
+				return;
+			}
+
 			refresh();
-			events.sessionIdle(session.key());
+
+			if (!picking) {
+				events.sessionIdle(session.key());
+			}
+
 			return;
 		}
 
@@ -765,9 +821,19 @@ public final class MusicEngine implements AutoCloseable {
 		session.loading(null, 0);
 		session.vote(new SkipVote(token));
 		history.record("started", session.key(), request, "");
+		session.played(request.track(), RECENT_TRACKS);
+
+		if (!request.requester().isAutoplay()) {
+			session.lastAsked(request.track());
+		}
+
+		recordHeard(session, request);
+
 		lyrics.find(request.track()).thenAccept(found -> playback.lyrics(found.orElse(null)));
 		events.trackStarted(session.snapshot(config.skipRatio()), request);
 		prepareStandby(session);
+		// picked while this one plays, so the gapless standby can open it too
+		maybeAutoplay(session);
 	}
 
 	/** Called by the pump when a playback runs out. */
@@ -851,11 +917,329 @@ public final class MusicEngine implements AutoCloseable {
 		return playback != null ? playback.request() : session.loading();
 	}
 
+	// ----- autoplay -----
+
+	/** Whether a session picks something itself when its queue runs dry. */
+	public boolean autoplay(SessionKey key) {
+		MusicSession session = sessions.get(key);
+		return session != null ? session.autoplay() : config.autoplayByDefault();
+	}
+
+	/** @return whether it changed */
+	public CompletableFuture<Boolean> setAutoplay(SessionKey key, boolean enabled) {
+		return CompletableFuture.supplyAsync(() -> {
+			MusicSession session = sessionFor(key);
+			boolean changed = session.autoplay() != enabled;
+			session.autoplay(enabled);
+
+			if (enabled) {
+				session.autoplayHalted(false);
+				maybeAutoplay(session);
+			} else {
+				session.autoplayToken(0);
+
+				if (clearAutoplayPicks(session)) {
+					prepareStandby(session);
+				}
+			}
+
+			return changed;
+		}, control);
+	}
+
+	/**
+	 * Start finding the next track when the queue is empty and autoplay may run.
+	 * Control thread only.
+	 *
+	 * @return whether a pick is queued or on its way
+	 */
+	private boolean maybeAutoplay(MusicSession session) {
+		MusicConfig current = config;
+
+		if (!current.autoplayEnabled() || !session.autoplay() || session.autoplayHalted()) {
+			return false;
+		}
+
+		if (session.queue().size() > 0) {
+			return false;
+		}
+
+		if (session.autoplayToken() != 0) {
+			return true;
+		}
+
+		// nobody would hear it: an empty server does not stream YouTube's radio to itself
+		if (!hasAudience(session)) {
+			return false;
+		}
+
+		Track asked = session.lastAsked();
+		Track seed;
+
+		if (asked != null && !asked.key().equals(session.radioSeed())) {
+			// somebody asked for something since the last radio: follow them
+			seed = asked;
+		} else if (pickFromRadio(session)) {
+			return true;
+		} else {
+			// that radio is played out: carry on from wherever it led
+			session.lastAsked(null);
+			seed = session.lastStarted();
+
+			if (seed == null || seed.key().equals(session.radioSeed())) {
+				return false;
+			}
+		}
+
+		Track from = seed;
+		Recommender source = recommender;
+		long token = tokens.incrementAndGet();
+		session.autoplayToken(token);
+
+		CompletableFuture
+			.supplyAsync(() -> related(source, from, current.autoplayCandidates()), work)
+			.whenCompleteAsync((found, error) -> {
+				if (session.autoplayToken() != token) {
+					return;
+				}
+
+				session.autoplayToken(0);
+
+				if (sessions.get(session.key()) != session) {
+					return;
+				}
+
+				session.radioSeed(from.key());
+				session.radio().clear();
+
+				if (found != null) {
+					session.radio().addAll(found);
+				}
+
+				boolean picked = session.queue().size() == 0
+					&& session.autoplay()
+					&& !session.autoplayHalted()
+					&& pickFromRadio(session);
+
+				if (!picked && !session.active() && session.queue().size() == 0) {
+					events.sessionIdle(session.key());
+				}
+			}, control);
+
+		return true;
+	}
+
+	private List<Track> related(Recommender source, Track seed, int limit) {
+		try {
+			return source.related(seed, limit);
+		} catch (SourceException exception) {
+			logger.warn("Không lấy được bài gợi ý cho " + seed.title() + ": " + exception.getMessage());
+			return List.of();
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			return List.of();
+		}
+	}
+
+	/** Queue the best unplayed recommendation in hand. Control thread only. */
+	private boolean pickFromRadio(MusicSession session) {
+		MusicConfig current = config;
+		Track candidate;
+
+		while ((candidate = session.radio().pollFirst()) != null) {
+			boolean tooLong = current.maxDurationSeconds() > 0 && candidate.durationSeconds() > current.maxDurationSeconds();
+
+			if (candidate.live() || !candidate.hasDuration() || tooLong) {
+				continue;
+			}
+
+			if (session.playedRecently(candidate.key()) || isPlayingOrQueued(session, candidate.key())) {
+				continue;
+			}
+
+			TrackRequest request = TrackRequest.of(candidate, Requester.autoplay(current.autoplayName()));
+			session.queue().add(request);
+			history.record("autoplay", session.key(), request, "");
+			lyrics.find(candidate);
+
+			if (session.active()) {
+				prepareStandby(session);
+			} else {
+				advance(session);
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/** Take autoplay's waiting picks out of the queue. @return whether there were any */
+	private static boolean clearAutoplayPicks(MusicSession session) {
+		boolean removed = false;
+		session.autoplayToken(0);
+
+		for (TrackRequest request : session.queue().ordered()) {
+			if (request.requester().isAutoplay()) {
+				session.queue().remove(request.id());
+				removed = true;
+			}
+		}
+
+		return removed;
+	}
+
+	/** Whether anyone would hear this session if it played: the same rule {@link #refresh()} applies. */
+	private boolean hasAudience(MusicSession session) {
+		VoicechatServerApi api = voice;
+
+		if (api == null) {
+			return false;
+		}
+
+		for (UUID player : online.keySet()) {
+			if (!prefs.listening(player)) {
+				continue;
+			}
+
+			VoicechatConnection connection = api.getConnectionOf(player);
+
+			if (connection == null || !connection.isConnected() || connection.isDisabled()) {
+				continue;
+			}
+
+			Group group = connection.getGroup();
+
+			if (!session.key().isServer()) {
+				if (group != null && group.getId().equals(session.key().group())) {
+					return true;
+				}
+
+				continue;
+			}
+
+			if (group == null) {
+				return true;
+			}
+
+			MusicSession own = sessions.get(SessionKey.group(group.getId()));
+
+			if (own == null || !own.active()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// ----- favorites and history -----
+
+	/**
+	 * Put a starting track in the history of everyone hearing it, and of the
+	 * person who asked for it even when they do not. Written off the control
+	 * thread: it is a file per player.
+	 */
+	private void recordHeard(MusicSession session, TrackRequest request) {
+		Set<UUID> players = new java.util.HashSet<>(session.listeners());
+		UUID asker = request.requester().id();
+
+		if (asker != null && !request.requester().isAutoplay() && online.containsKey(asker)) {
+			players.add(asker);
+		}
+
+		if (players.isEmpty()) {
+			return;
+		}
+
+		Track track = request.track();
+		work.execute(() -> {
+			for (UUID player : players) {
+				heard.push(player, track);
+			}
+		});
+	}
+
+	/** What a player has heard, newest first, each track once. */
+	public List<PlayerTracks.Entry> history(UUID player) {
+		return heard.list(player);
+	}
+
+	/** An entry of a player's favorites ({@code favorites}) or history, by position or id. */
+	public PlayerTracks.Entry findEntry(UUID player, boolean favoritesList, String target) {
+		return (favoritesList ? favorites : heard).find(player, target);
+	}
+
+	/** Like a track that is not playing, such as one from a player's history. */
+	public LikeResult like(UUID player, Track track) {
+		LikeResult.Outcome outcome = switch (favorites.add(player, track)) {
+			case ADDED -> LikeResult.Outcome.LIKED;
+			case ALREADY -> LikeResult.Outcome.ALREADY_LIKED;
+			case FULL -> LikeResult.Outcome.FULL;
+		};
+		return new LikeResult(outcome, track);
+	}
+
+	/** A player's liked tracks, newest first. */
+	public List<PlayerTracks.Entry> favorites(UUID player) {
+		return favorites.list(player);
+	}
+
+	public boolean liked(UUID player, String trackKey) {
+		return favorites.contains(player, trackKey);
+	}
+
+	/** @return the removed entry, or null when it was not a favorite */
+	public PlayerTracks.Entry unfavorite(UUID player, String trackKey) {
+		return favorites.remove(player, trackKey);
+	}
+
+	public int favoritesLimit() {
+		return favorites.limit();
+	}
+
+	/** What a player hears now (or would, in their own session): null when nothing plays. */
+	public Track playingFor(UUID player) {
+		for (MusicSession session : sessions.values()) {
+			if (session.listeners().contains(player)) {
+				TrackRequest current = currentOf(session);
+
+				if (current != null) {
+					return current.track();
+				}
+			}
+		}
+
+		TrackRequest own = currentOf(sessions.get(contextOf(player)));
+		return own == null ? null : own.track();
+	}
+
+	/**
+	 * Like or unlike what the player hears now. Liking keeps the track in their
+	 * favorites.
+	 */
+	public CompletableFuture<LikeResult> like(UUID player, boolean like) {
+		return CompletableFuture.supplyAsync(() -> {
+			Track track = playingFor(player);
+
+			if (track == null) {
+				return new LikeResult(LikeResult.Outcome.NOTHING_PLAYING, null);
+			}
+
+			if (!like) {
+				return favorites.remove(player, track.key()) != null
+					? new LikeResult(LikeResult.Outcome.UNLIKED, track)
+					: new LikeResult(LikeResult.Outcome.NOT_LIKED, track);
+			}
+
+			return like(player, track);
+		}, control);
+	}
+
 	// ----- sessions and listeners -----
 
 	private MusicSession sessionFor(SessionKey key) {
 		return sessions.computeIfAbsent(key, ignored -> {
-			MusicSession session = new MusicSession(key, groupName(key), config.volumePercent());
+			MusicSession session = new MusicSession(key, groupName(key), config.volumePercent(), config.autoplayByDefault());
 			openChannel(session);
 			return session;
 		});

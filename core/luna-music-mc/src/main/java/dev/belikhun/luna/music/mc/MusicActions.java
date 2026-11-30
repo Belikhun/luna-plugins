@@ -1,5 +1,6 @@
 package dev.belikhun.luna.music.mc;
 
+import dev.belikhun.luna.music.api.model.LikeResult;
 import dev.belikhun.luna.music.api.model.RemoveResult;
 import dev.belikhun.luna.music.api.model.RequestResult;
 import dev.belikhun.luna.music.api.model.Requester;
@@ -9,10 +10,14 @@ import dev.belikhun.luna.music.api.model.TrackRequest;
 import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
 import dev.belikhun.luna.music.api.source.SourceException;
+import dev.belikhun.luna.music.api.store.PlayerTracks;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 /**
@@ -25,6 +30,9 @@ import java.util.concurrent.CompletionException;
 public final class MusicActions {
 	/** How many queue lines {@code /music queue} prints before "and N more". */
 	private static final int QUEUE_LINES = 10;
+
+	/** How many favorites or history lines one chat page shows. */
+	private static final int LIST_LINES = 8;
 
 	private final MusicRuntime runtime;
 
@@ -40,6 +48,10 @@ public final class MusicActions {
 		MusicMessages.Args args = MusicMessages.Args.of().mini("server", messages().mini("session.server", null));
 
 		for (String line : messages().miniLines("help", args)) {
+			source.sendSystemMessage(messages().render(line));
+		}
+
+		for (String line : messages().miniLines("help-more", args)) {
 			source.sendSystemMessage(messages().render(line));
 		}
 
@@ -60,7 +72,12 @@ public final class MusicActions {
 		SessionKey key = runtime.contextOf(source);
 		source.sendSystemMessage(messages().chat("request.resolving", MusicMessages.Args.of("input", shorten(input, 80))));
 
-		runtime.engine().request(requester, key, input, next).whenComplete((result, error) -> {
+		report(source, runtime.engine().request(requester, key, input, next));
+	}
+
+	/** Tell the asker how a request went, and warn them when they would not hear it. */
+	private void report(CommandSourceStack source, CompletableFuture<RequestResult> pending) {
+		pending.whenComplete((result, error) -> {
 			if (error != null) {
 				runtime.logger().error("Lỗi khi thêm bài.", error);
 				runtime.send(source, messages().chat("request.failed", MusicMessages.Args.of("detail", String.valueOf(error.getMessage()))));
@@ -323,6 +340,217 @@ public final class MusicActions {
 			boolean ok = error == null && Boolean.TRUE.equals(done);
 			runtime.send(source, messages().chat(ok ? "lyrics.offset" : "lyrics.none", MusicMessages.Args.of("seconds", seconds)));
 		});
+	}
+
+	// ----- likes, favorites, history -----
+
+	/** Like (or unlike) what the player hears now. */
+	public void like(CommandSourceStack source, boolean like) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		runtime.engine().like(player.getUUID(), like).whenComplete((result, error) -> {
+			if (error != null) {
+				runtime.logger().error("Lỗi khi thích bài.", error);
+				return;
+			}
+
+			runtime.send(source, likeMessage(result));
+		});
+	}
+
+	private net.minecraft.network.chat.Component likeMessage(LikeResult result) {
+		String key = switch (result.outcome()) {
+			case LIKED -> "like.liked";
+			case ALREADY_LIKED -> "like.already";
+			case UNLIKED -> "like.unliked";
+			case NOT_LIKED -> "like.not-liked";
+			case FULL -> "like.full";
+			case NOTHING_PLAYING -> "like.nothing";
+		};
+		MusicMessages.Args args = MusicMessages.Args.of()
+			.text("title", result.track() == null ? "" : result.track().title())
+			.text("max", runtime.engine().favoritesLimit());
+		return messages().chat(key, args);
+	}
+
+	/**
+	 * Print one page of the player's favorites or history, each line with its buttons.
+	 *
+	 * @param page 1-based
+	 */
+	public void showList(CommandSourceStack source, boolean favorites, int page) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		String prefix = favorites ? "favorites" : "history";
+		List<PlayerTracks.Entry> entries = favorites
+			? runtime.engine().favorites(player.getUUID())
+			: runtime.engine().history(player.getUUID());
+
+		if (entries.isEmpty()) {
+			source.sendSystemMessage(messages().chat(prefix + ".empty", null));
+			return;
+		}
+
+		int pages = (entries.size() + LIST_LINES - 1) / LIST_LINES;
+		int shown = Math.max(1, Math.min(page, pages));
+		source.sendSystemMessage(messages().chat(prefix + ".header", MusicMessages.Args.of()
+			.text("count", entries.size())
+			.text("max", runtime.engine().favoritesLimit())
+			.text("page", shown)
+			.text("pages", pages)));
+
+		int first = (shown - 1) * LIST_LINES;
+
+		for (int index = first; index < Math.min(entries.size(), first + LIST_LINES); index++) {
+			PlayerTracks.Entry entry = entries.get(index);
+			source.sendSystemMessage(messages().plain(prefix + ".line", MusicMessages.Args.of()
+				.text("position", index + 1)
+				.text("title", shorten(entry.track().title(), 50))
+				.text("duration", MusicFormat.duration(entry.track()))
+				.text("ago", ago(entry.at()))
+				.raw("id", PlayerTracks.idOf(entry.track().key()))));
+		}
+
+		if (pages > 1) {
+			StringBuilder paging = new StringBuilder();
+
+			if (shown > 1) {
+				paging.append(messages().mini(prefix + ".previous", MusicMessages.Args.of("page", shown - 1)));
+			}
+
+			if (shown < pages) {
+				paging.append(paging.length() == 0 ? "" : " ");
+				paging.append(messages().mini(prefix + ".next", MusicMessages.Args.of("page", shown + 1)));
+			}
+
+			source.sendSystemMessage(messages().render(paging.toString()));
+		}
+	}
+
+	/** Queue an entry of the player's favorites or history again. */
+	public void playEntry(CommandSourceStack source, boolean favorites, String target) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		if (!runtime.mayRequest(source)) {
+			source.sendSystemMessage(messages().chat("no-permission", null));
+			return;
+		}
+
+		PlayerTracks.Entry entry = runtime.engine().findEntry(player.getUUID(), favorites, target);
+
+		if (entry == null) {
+			source.sendSystemMessage(messages().chat(favorites ? "favorites.not-found" : "history.not-found", null));
+			return;
+		}
+
+		Requester requester = runtime.requester(source);
+		SessionKey key = runtime.contextOf(source);
+		report(source, runtime.engine().request(requester, key, entry.track(), false));
+	}
+
+	public void removeFavorite(CommandSourceStack source, String target) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		PlayerTracks.Entry entry = runtime.engine().findEntry(player.getUUID(), true, target);
+
+		if (entry == null || runtime.engine().unfavorite(player.getUUID(), entry.track().key()) == null) {
+			source.sendSystemMessage(messages().chat("favorites.not-found", null));
+			return;
+		}
+
+		source.sendSystemMessage(messages().chat("favorites.removed", MusicMessages.Args.of("title", entry.track().title())));
+	}
+
+	/** Like a track from the player's history. */
+	public void likeFromHistory(CommandSourceStack source, String target) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		PlayerTracks.Entry entry = runtime.engine().findEntry(player.getUUID(), false, target);
+
+		if (entry == null) {
+			source.sendSystemMessage(messages().chat("history.not-found", null));
+			return;
+		}
+
+		source.sendSystemMessage(likeMessage(runtime.engine().like(player.getUUID(), entry.track())));
+	}
+
+	/** "5 phút trước" and the like. */
+	String ago(Instant at) {
+		long minutes = Math.max(0, Duration.between(at, Instant.now()).toMinutes());
+
+		if (minutes < 1) {
+			return messages().mini("ago.now", null);
+		}
+
+		if (minutes < 60) {
+			return messages().mini("ago.minutes", MusicMessages.Args.of("n", minutes));
+		}
+
+		if (minutes < 60 * 24) {
+			return messages().mini("ago.hours", MusicMessages.Args.of("n", minutes / 60));
+		}
+
+		return messages().mini("ago.days", MusicMessages.Args.of("n", minutes / (60 * 24)));
+	}
+
+	// ----- autoplay -----
+
+	/** Whether this source may switch autoplay for a session: admins for the radio, anyone in a group for theirs. */
+	public boolean mayToggleAutoplay(CommandSourceStack source, SessionKey key) {
+		return runtime.isAdmin(source) || !key.isServer();
+	}
+
+	/**
+	 * @param enabled null to say what it is now
+	 */
+	public void autoplay(CommandSourceStack source, Boolean enabled) {
+		SessionKey key = runtime.contextOf(source);
+		MusicMessages.Args args = MusicMessages.Args.of().mini("session", runtime.sessionLabel(key));
+
+		if (!runtime.engine().config().autoplayEnabled()) {
+			source.sendSystemMessage(messages().chat("autoplay.disabled", null));
+			return;
+		}
+
+		if (enabled == null) {
+			boolean on = runtime.engine().autoplay(key);
+			source.sendSystemMessage(messages().chat(on ? "autoplay.status-on" : "autoplay.status-off", args));
+			return;
+		}
+
+		if (!mayToggleAutoplay(source, key)) {
+			source.sendSystemMessage(messages().chat("autoplay.not-allowed", args));
+			return;
+		}
+
+		runtime.engine().setAutoplay(key, enabled).whenComplete((changed, error) ->
+			runtime.send(source, messages().chat(enabled ? "autoplay.on" : "autoplay.off", args)));
 	}
 
 	public void pause(CommandSourceStack source, boolean paused) {

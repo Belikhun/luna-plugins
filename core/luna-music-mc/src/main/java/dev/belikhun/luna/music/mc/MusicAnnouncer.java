@@ -48,7 +48,10 @@ final class MusicAnnouncer implements MusicListener {
 			.text("title", request.track().title())
 			.text("duration", MusicFormat.duration(request.track()))
 			.text("requester", request.requester().name()));
-		runtime.announce(session.key(), request, line);
+		var withLike = net.minecraft.network.chat.Component.empty()
+			.append(line)
+			.append(messages().plain("announce.now-playing-like", null));
+		runtime.announce(session.key(), request, withLike);
 	}
 
 	@Override

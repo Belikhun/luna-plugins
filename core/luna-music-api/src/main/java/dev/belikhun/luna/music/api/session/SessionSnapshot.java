@@ -17,6 +17,7 @@ import java.util.UUID;
  * @param level how loud the music is right now, 0 to 1
  * @param beats a counter that goes up on every detected beat
  * @param beatStrength how hard the last beat hit, 0 to 1
+ * @param autoplay whether the session picks something itself when its queue runs dry
  */
 public record SessionSnapshot(
 	SessionKey key,
@@ -33,7 +34,8 @@ public record SessionSnapshot(
 	Lyrics lyrics,
 	float level,
 	int beats,
-	float beatStrength
+	float beatStrength,
+	boolean autoplay
 ) {
 	public enum State {
 		IDLE,

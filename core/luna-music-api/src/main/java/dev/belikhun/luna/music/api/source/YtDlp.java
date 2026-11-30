@@ -58,6 +58,32 @@ public final class YtDlp {
 		return tracks;
 	}
 
+	/**
+	 * The first entries of a playlist, flat: one request for the whole list.
+	 * Entries without an id (deleted, private) are left out.
+	 */
+	public List<Track> playlist(String url, int limit) throws SourceException, InterruptedException {
+		JsonObject root = dump(List.of("--flat-playlist", "--playlist-end", Integer.toString(Math.max(1, limit))), url);
+		List<Track> tracks = new ArrayList<>();
+		JsonArray entries = root.has("entries") && root.get("entries").isJsonArray()
+			? root.getAsJsonArray("entries")
+			: new JsonArray();
+
+		for (JsonElement element : entries) {
+			if (!element.isJsonObject()) {
+				continue;
+			}
+
+			Track track = toTrack(element.getAsJsonObject());
+
+			if (track != null) {
+				tracks.add(track);
+			}
+		}
+
+		return tracks;
+	}
+
 	/** Describe one URL. A playlist is refused rather than expanded. */
 	public Track describe(String url) throws SourceException, InterruptedException {
 		JsonObject root = dump(List.of("--no-playlist"), url);

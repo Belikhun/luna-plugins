@@ -12,8 +12,20 @@ import java.util.UUID;
 public record Requester(UUID id, String name, boolean admin) {
 	private static final String CONSOLE_KEY = "console";
 
+	/** The id autoplay's picks carry, so they have a turn, a name and no owner. */
+	public static final UUID AUTOPLAY_ID = new UUID(0L, 0x6175746f706c6179L);
+
 	public static Requester console() {
 		return new Requester(null, "Console", true);
+	}
+
+	/** Who asked for a track nobody asked for. */
+	public static Requester autoplay(String name) {
+		return new Requester(AUTOPLAY_ID, name, false);
+	}
+
+	public boolean isAutoplay() {
+		return AUTOPLAY_ID.equals(id);
 	}
 
 	public boolean isConsole() {

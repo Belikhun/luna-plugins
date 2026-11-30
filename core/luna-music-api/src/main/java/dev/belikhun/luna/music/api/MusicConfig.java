@@ -45,7 +45,13 @@ public record MusicConfig(
 	boolean lyricsByDefault,
 	boolean simpMusicEnabled,
 	String simpMusicUrl,
-	String simpMusicAgent
+	String simpMusicAgent,
+	boolean autoplayEnabled,
+	boolean autoplayByDefault,
+	String autoplayName,
+	int autoplayCandidates,
+	int favoritesMax,
+	int historyMax
 ) {
 	/**
 	 * @param gameDirectory the server root, which relative paths resolve against
@@ -88,7 +94,13 @@ public record MusicConfig(
 			file.getBoolean("lyrics.default", true),
 			file.getBoolean("lyrics.simpmusic.enabled", true),
 			file.getString("lyrics.simpmusic.url", "https://api-lyrics.simpmusic.org"),
-			file.getString("lyrics.simpmusic.user-agent", "SimpMusicLyrics/1.0")
+			file.getString("lyrics.simpmusic.user-agent", "SimpMusicLyrics/1.0"),
+			file.getBoolean("autoplay.enabled", true),
+			file.getBoolean("autoplay.default", true),
+			file.getString("autoplay.requester-name", "Tự phát"),
+			clamp(file.getInt("autoplay.candidates", 25), 5, 50),
+			clamp(file.getInt("favorites.max", 200), 1, 1000),
+			clamp(file.getInt("history.max", 100), 1, 1000)
 		);
 	}
 

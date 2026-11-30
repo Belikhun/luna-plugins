@@ -66,6 +66,26 @@ listening:
   # Whether a player hears music until they switch it off.
   default: true
 
+autoplay:
+  # When a session's queue runs dry, play what YouTube recommends after the
+  # last track somebody asked for. Only while somebody would hear it.
+  enabled: true
+  # Whether a session starts with autoplay on. Players switch their group's
+  # with /music autoplay; the server radio's is for admins.
+  default: true
+  # Shown as the requester of autoplay's picks.
+  requester-name: "Tự phát"
+  # How many recommendations to fetch at once.
+  candidates: 25
+
+favorites:
+  # How many liked tracks one player may keep.
+  max: 200
+
+history:
+  # How many of the tracks a player heard are remembered, newest first.
+  max: 100
+
 lyrics:
   # Look up synced lyrics for what plays.
   enabled: true
