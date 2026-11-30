@@ -32,7 +32,7 @@ cache:
   directory: cache/lunamusic
   max-megabytes: 2048
   # A download nobody has played for this many days is deleted.
-  max-age-days: 3
+  max-age-days: 30
 
 library:
   # Audio files played with "file:<name>". Relative to config/lunamusic.
@@ -98,6 +98,17 @@ lyrics:
   default: true
   # Float them in the world around each listener. Off keeps the lookup only.
   in-world: true
+  # Luna Lyrics: the server's own lyrics store and sync editor, asked first.
+  # What it has was synced by hand against this audio, with tempo and kiai
+  # (the song's high points) marked, which the in-world effects follow.
+  # The token lets /music auth hand out editor sign-in codes and
+  # /music lyrics resync file the playing song, audio included.
+  luna:
+    enabled: true
+    url: "https://lyrics.mc.belikhun.dev"
+    token: ""
+    # Keep signing in and filing songs to admins.
+    admins-only: false
   # SimpMusic Lyrics: keyed by YouTube video id, so timed against the exact
   # upload, often word by word. Public for personal, non-commercial use; it
   # answers requests that identify as its own app, hence the user agent.

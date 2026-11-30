@@ -17,6 +17,7 @@ import java.util.logging.Logger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -127,5 +128,36 @@ class LyricsParsingTest {
 		assertEquals("don't", line.words().get(1).text().strip());
 		assertEquals("go\"", line.words().get(2).text().strip());
 		assertEquals("\"Please don't go\" & stay'", line.text().strip());
+	}
+
+	@Test
+	void lunaLyricsCarryTimingAndKiai() {
+		Lyrics lyrics = LunaLyricsClient.parse("""
+			{"revision":3,"timing":[{"time":100,"bpm":120,"meter":4},{"time":10100,"bpm":60,"meter":3}],
+			"kiai":[{"start":4000,"end":8000}],
+			"lines":[{"start":1000,"end":3000,"text":"hello world","words":[{"start":1000,"end":1500,"text":"hello"},{"start":1500,"end":3000,"text":"world"}]},
+			{"start":4000,"end":6000,"text":"plain &amp; simple","words":[]},
+			{"start":0,"end":0,"text":"never synced","words":[]}]}
+			""");
+
+		assertEquals(2, lyrics.lines().size());
+		assertTrue(lyrics.wordTimed());
+		assertEquals(LunaLyricsClient.SOURCE, lyrics.source());
+		assertEquals("plain & simple", lyrics.lines().get(1).text());
+		assertEquals(3, lyrics.lines().get(1).words().size());
+		assertEquals(3, LunaLyricsClient.revision("{\"revision\":3}"));
+
+		assertTrue(lyrics.kiaiAt(4000));
+		assertFalse(lyrics.kiaiAt(8000));
+		assertEquals(0, lyrics.beatAt(100).inBar());
+		assertEquals(2, lyrics.beatAt(1100).inBar());
+		assertTrue(lyrics.beatAt(2100).downbeat());
+		assertEquals(0.5, lyrics.beatAt(350).phase(), 1.0e-9);
+		// before the first point the grid runs backwards
+		assertEquals(3, lyrics.beatAt(-300).inBar());
+		// the second section counts on its own, and never repeats an index of the first
+		assertEquals(1, lyrics.beatAt(11100).inBar());
+		assertTrue(lyrics.beatAt(11100).index() > lyrics.beatAt(10000).index());
+		assertNull(new Lyrics(lyrics.lines(), true).beatAt(0));
 	}
 }

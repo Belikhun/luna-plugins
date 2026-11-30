@@ -54,6 +54,9 @@ public final class LyricsService {
 	/** A miss is asked again after this long: somebody may have uploaded lyrics since. */
 	private static final long MISS_RETRY_MILLIS = 24 * 3600 * 1000L;
 
+	/** With Luna Lyrics on, an answer in memory is asked again once it is this old. */
+	private static final long MEMORY_REVALIDATE_MILLIS = 20_000L;
+
 	private static final String SIMPMUSIC = "SimpMusic";
 	private static final String LRCLIB = "LRCLIB";
 
@@ -61,6 +64,8 @@ public final class LyricsService {
 	private final Executor executor;
 	private final HttpClient http;
 	private final Map<String, CompletableFuture<Optional<Lyrics>>> memory = new ConcurrentHashMap<>();
+	private final Map<String, Long> loadedAt = new ConcurrentHashMap<>();
+	private final LunaLyricsClient luna;
 	private volatile MusicConfig config;
 
 	public LyricsService(LunaLogger logger, MusicConfig config, Executor executor) {
@@ -71,6 +76,18 @@ public final class LyricsService {
 			.connectTimeout(Duration.ofSeconds(8))
 			.followRedirects(HttpClient.Redirect.NORMAL)
 			.build();
+		this.luna = new LunaLyricsClient(http);
+	}
+
+	/** The server's own lyrics store: login codes and filing songs for editing. */
+	public LunaLyricsClient luna() {
+		return luna;
+	}
+
+	/** Forget what memory holds for a track, so the next lookup asks again. */
+	public void forget(Track track) {
+		memory.remove(track.key());
+		loadedAt.remove(track.key());
 	}
 
 	public void config(MusicConfig next) {
@@ -87,6 +104,16 @@ public final class LyricsService {
 			return CompletableFuture.completedFuture(Optional.empty());
 		}
 
+		// an edit published in the store should show on the next play, not after a
+		// restart: an answer older than the gap between prefetch and play is asked again
+		Long loaded = loadedAt.get(track.key());
+		CompletableFuture<Optional<Lyrics>> held = memory.get(track.key());
+
+		if (LunaLyricsClient.reads(config) && held != null && held.isDone() && loaded != null
+			&& System.currentTimeMillis() - loaded > MEMORY_REVALIDATE_MILLIS) {
+			memory.remove(track.key(), held);
+		}
+
 		return memory.computeIfAbsent(track.key(), ignored -> CompletableFuture
 			.supplyAsync(() -> load(track), executor)
 			.exceptionally(error -> {
@@ -101,8 +128,59 @@ public final class LyricsService {
 		memory.entrySet().removeIf(entry -> entry.getValue().isDone() && memory.size() > 500);
 	}
 
+	/**
+	 * Luna Lyrics' answer for a track: synced by hand against this very audio,
+	 * so it wins over everything else. The body is kept beside the other cached
+	 * lyrics and revalidated by revision; when the store cannot be reached the
+	 * kept copy still plays. Empty when the store has nothing published.
+	 */
+	private Optional<Lyrics> lunaLyrics(Track track, String stem) {
+		MusicConfig current = config;
+
+		if (!LunaLyricsClient.reads(current)) {
+			return Optional.empty();
+		}
+
+		Path file = directory().resolve(stem + ".luna.json");
+		String cached = null;
+
+		try {
+			if (Files.isRegularFile(file)) {
+				cached = Files.readString(file, StandardCharsets.UTF_8);
+			}
+
+			LunaLyricsClient.Fetched fetched = luna.fetch(current, track.key(), cached == null ? 0 : LunaLyricsClient.revision(cached));
+
+			if (fetched.status() == 200) {
+				Files.createDirectories(directory());
+				Files.writeString(file, fetched.body(), StandardCharsets.UTF_8);
+				cached = fetched.body();
+			} else if (fetched.status() == 404) {
+				// unpublished since: the copy must not outlive it
+				Files.deleteIfExists(file);
+				return Optional.empty();
+			} else if (fetched.status() == 304 && cached != null) {
+				touch(file);
+			}
+		} catch (IOException exception) {
+			logger.debug("Luna Lyrics không trả lời cho " + track.title() + ": " + exception.getMessage());
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			return Optional.empty();
+		}
+
+		return cached == null ? Optional.empty() : Optional.ofNullable(LunaLyricsClient.parse(cached));
+	}
+
 	private Optional<Lyrics> load(Track track) {
 		String stem = AudioCache.stem(track);
+		loadedAt.put(track.key(), System.currentTimeMillis());
+		Optional<Lyrics> own = lunaLyrics(track, stem);
+
+		if (own.isPresent()) {
+			return own;
+		}
+
 		Path wordFile = directory().resolve(stem + ".yml");
 		Path lineFile = directory().resolve(stem + ".lrc");
 		Path missFile = directory().resolve(stem + ".none");

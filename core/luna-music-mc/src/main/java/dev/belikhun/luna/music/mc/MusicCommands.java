@@ -96,12 +96,16 @@ public final class MusicCommands {
 					.executes(context -> run(context, rt -> rt.actions().lyrics(context.getSource(), true))))
 				.then(Commands.literal("off")
 					.executes(context -> run(context, rt -> rt.actions().lyrics(context.getSource(), false))))
+				.then(Commands.literal("resync")
+					.executes(context -> run(context, rt -> rt.actions().lyricsResync(context.getSource()))))
 				.then(Commands.literal("offset")
 					.then(Commands.argument("seconds", DoubleArgumentType.doubleArg(-60, 60))
 						.executes(context -> run(context, rt -> rt.actions().lyricsOffset(
 							context.getSource(),
 							DoubleArgumentType.getDouble(context, "seconds")
 						))))))
+			.then(Commands.literal("auth")
+				.executes(context -> run(context, rt -> rt.actions().lyricsAuth(context.getSource()))))
 			.then(Commands.literal("like")
 				.executes(context -> run(context, rt -> rt.actions().like(context.getSource(), true))))
 			.then(Commands.literal("unlike")

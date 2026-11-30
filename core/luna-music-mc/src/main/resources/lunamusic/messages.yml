@@ -26,6 +26,10 @@ help-more:
   - "<yellow>/music favorites</yellow> <gray>xem và phát lại bài yêu thích</gray>"
   - "<yellow>/music history</yellow> <gray>các bài bạn đã nghe, nhấp để phát lại</gray>"
   - "<yellow>/music autoplay</yellow> <gray>bật hoặc tắt tự phát bài gợi ý khi hết hàng chờ</gray>"
+# the lyrics store; shown when it is set up
+help-lyrics:
+  - "<yellow>/music lyrics resync</yellow> <gray>gửi bài đang phát lên Luna Lyrics để chỉnh lời, nhịp và đoạn cao trào</gray>"
+  - "<yellow>/music auth</yellow> <gray>lấy mã đăng nhập trình chỉnh lời Luna Lyrics</gray>"
 help-admin:
   - "<gold>Quản trị:</gold> <yellow>/music playnext <bài></yellow> <gray>phát ngay sau bài này</gray> · <yellow>/music pause</yellow> · <yellow>/music resume</yellow> · <yellow>/music stop</yellow> · <yellow>/music volume <0-200></yellow> · <yellow>/music reload</yellow>"
 
@@ -136,9 +140,18 @@ lyrics:
   off: "<gray>Đã tắt lời bài hát và hiệu ứng.</gray> <click:run_command:'/music lyrics on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
   offset: "<gray>Đã lệch lời bài hát <white>{seconds}</white> giây.</gray>"
   none: "<yellow>Bài đang phát không có lời.</yellow>"
+  # the lyrics store (Luna Lyrics): /music auth and /music lyrics resync
+  store-off: "<yellow>Máy chủ chưa kết nối với Luna Lyrics.</yellow>"
+  store-failed: "<red>Không liên lạc được với Luna Lyrics. Thử lại sau nhé.</red>"
+  auth: "<gray>Mã đăng nhập Luna Lyrics:</gray> <white>{code}</white> <gray>(hết hạn sau {minutes} phút)</gray> <click:open_url:'{url}'><hover:show_text:'<gray>Mở trình chỉnh lời và đăng nhập bằng tài khoản Minecraft của bạn</gray>'><yellow><u>[MỞ LUNA LYRICS]</u></yellow></hover></click>"
+  resync-sending: "<gray>Đang gửi bài hát và âm thanh lên Luna Lyrics...</gray>"
+  resync-nothing: "<yellow>Không có bài nào đang phát để gửi đi.</yellow>"
+  resync: "<green>Đã gửi bài đang phát lên Luna Lyrics.</green> <click:open_url:'{url}'><hover:show_text:'<gray>Mở bài này trong trình chỉnh lời</gray>'><yellow><u>[CHỈNH LỜI]</u></yellow></hover></click>"
   timing:
     words: "<#e9d5ff>khớp từng từ</#e9d5ff>"
     lines: "<#a78bfa>khớp từng dòng</#a78bfa>"
+    # added after the timing when the lyrics carry the song's tempo and kiai
+    beat: " <dark_gray>·</dark_gray> <#fb923c>{bpm} BPM</#fb923c>"
   # how the words of a floating line look: already sung, being sung, still to come
   style:
     sung: "<#e9d5ff>"
@@ -146,6 +159,11 @@ lyrics:
     pending: "<#6d5f8f>"
     # the tint of the glow behind a line
     glow: "<#c084fc>"
+    # the same four in kiai time, the part of a song marked as its high point
+    kiai-sung: "<#fde68a>"
+    kiai-current: "<#ffffff><b>"
+    kiai-pending: "<#8f6d5f>"
+    kiai-glow: "<#fb923c>"
 
 voice:
   no-server: "<yellow>Voice chat chưa chạy trên máy chủ này, chưa ai nghe được nhạc.</yellow>"

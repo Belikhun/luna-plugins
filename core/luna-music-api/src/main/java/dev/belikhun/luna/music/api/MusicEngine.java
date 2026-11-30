@@ -7,6 +7,7 @@ import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.music.api.audio.PcmDecoder;
 import dev.belikhun.luna.music.api.cache.AudioCache;
 import dev.belikhun.luna.music.api.lyrics.LyricsService;
+import dev.belikhun.luna.music.api.lyrics.LunaLyricsClient;
 import dev.belikhun.luna.music.api.model.LikeResult;
 import dev.belikhun.luna.music.api.model.RemoveResult;
 import dev.belikhun.luna.music.api.model.RequestResult;
@@ -282,6 +283,58 @@ public final class MusicEngine implements AutoCloseable {
 			playback.lyricsOffsetMillis(offsetMillis);
 			return true;
 		}, control);
+	}
+
+	/** Whether the server's lyrics store is set up for login codes and filing songs. */
+	public boolean lyricsStoreReady() {
+		return LunaLyricsClient.writes(config);
+	}
+
+	/** A one-time sign-in code for the lyrics editor, for a player. */
+	public CompletableFuture<LunaLyricsClient.LoginCode> lyricsLogin(UUID player, String name) {
+		return CompletableFuture.supplyAsync(() -> {
+			try {
+				return lyrics.luna().loginCode(config, player, name);
+			} catch (IOException exception) {
+				throw new CompletionException(exception);
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+				throw new CompletionException(exception);
+			}
+		}, work);
+	}
+
+	/**
+	 * File what a player hears with the lyrics store, for its timing to be fixed
+	 * by hand: the track, the lyrics being shown and the audio from the cache.
+	 *
+	 * @return the filed song, or empty when nothing that can be filed is playing
+	 */
+	public CompletableFuture<Optional<LunaLyricsClient.Filed>> lyricsResync(UUID player, String name) {
+		return CompletableFuture.supplyAsync(() -> {
+			MusicSession session = sessionOf(player);
+			Playback playback = session == null ? null : session.playback();
+			return playback == null || playback.request().track().live() ? null : playback;
+		}, control).thenApplyAsync(playback -> {
+			if (playback == null) {
+				return Optional.<LunaLyricsClient.Filed>empty();
+			}
+
+			Track track = playback.request().track();
+
+			try {
+				Path audio = track.local() ? Path.of(track.url()) : cache.fetch(track).join();
+				LunaLyricsClient.Filed filed = lyrics.luna().submit(config, track, playback.lyrics(), audio, name);
+				// what the editor publishes should be asked for on the next play
+				lyrics.forget(track);
+				return Optional.of(filed);
+			} catch (IOException exception) {
+				throw new CompletionException(exception);
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+				throw new CompletionException(exception);
+			}
+		}, work);
 	}
 
 	// ----- reading -----

@@ -115,6 +115,12 @@ final class MusicAnnouncer implements MusicListener {
 		}
 
 		String timing = messages().mini(lyrics.wordTimed() ? "lyrics.timing.words" : "lyrics.timing.lines", null);
+
+		if (lyrics.hasTiming()) {
+			double bpm = lyrics.timing().get(0).bpm();
+			String shown = bpm == Math.rint(bpm) ? String.valueOf((long) bpm) : String.valueOf(bpm);
+			timing += messages().mini("lyrics.timing.beat", MusicMessages.Args.of("bpm", shown));
+		}
 		String key = lyrics.source().isBlank() ? "announce.lyrics-unknown" : "announce.lyrics";
 		runtime.announceTo(watching, messages().chat(key, MusicMessages.Args.of()
 			.text("source", lyrics.source())

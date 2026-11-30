@@ -144,7 +144,7 @@ public final class LrcParser {
 		return words;
 	}
 
-	private static List<Lyrics.Word> spread(String[] texts, long start, long end) {
+	static List<Lyrics.Word> spread(String[] texts, long start, long end) {
 		int total = 0;
 
 		for (String text : texts) {

@@ -52,6 +52,12 @@ public final class MusicActions {
 			source.sendSystemMessage(messages().render(line));
 		}
 
+		if (runtime.engine().lyricsStoreReady()) {
+			for (String line : messages().miniLines("help-lyrics", args)) {
+				source.sendSystemMessage(messages().render(line));
+			}
+		}
+
 		if (runtime.isAdmin(source)) {
 			for (String line : messages().miniLines("help-admin", args)) {
 				source.sendSystemMessage(messages().render(line));
@@ -359,6 +365,85 @@ public final class MusicActions {
 			boolean ok = error == null && Boolean.TRUE.equals(done);
 			runtime.send(source, messages().chat(ok ? "lyrics.offset" : "lyrics.none", MusicMessages.Args.of("seconds", seconds)));
 		});
+	}
+
+	// ----- the lyrics store -----
+
+	/** Whether a player may sign in to the lyrics editor and file songs with it; says why not. */
+	private boolean mayEditLyrics(CommandSourceStack source) {
+		if (source.getPlayer() == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return false;
+		}
+
+		if (!runtime.engine().lyricsStoreReady()) {
+			source.sendSystemMessage(messages().chat("lyrics.store-off", null));
+			return false;
+		}
+
+		if (runtime.engine().config().lunaLyricsAdminsOnly() && !runtime.requester(source).admin()) {
+			source.sendSystemMessage(messages().chat("no-permission", null));
+			return false;
+		}
+
+		return true;
+	}
+
+	/** Hand the player a one-time link that signs them in to the lyrics editor as their Minecraft account. */
+	public void lyricsAuth(CommandSourceStack source) {
+		if (!mayEditLyrics(source)) {
+			return;
+		}
+
+		ServerPlayer player = source.getPlayer();
+
+		runtime.engine().lyricsLogin(player.getUUID(), player.getGameProfile().getName()).whenComplete((code, error) -> {
+			if (error != null) {
+				runtime.logger().warn("Không lấy được mã đăng nhập Luna Lyrics: " + error);
+				runtime.send(source, messages().chat("lyrics.store-failed", null));
+				return;
+			}
+
+			runtime.send(source, messages().chat("lyrics.auth", MusicMessages.Args.of()
+				.text("code", code.code())
+				.raw("url", code.url())
+				.text("minutes", Math.max(1, code.expiresInSeconds() / 60))));
+		});
+	}
+
+	/**
+	 * File what the player hears with the lyrics store, audio included, and
+	 * hand them a link that opens it in the editor already signed in.
+	 */
+	public void lyricsResync(CommandSourceStack source) {
+		if (!mayEditLyrics(source)) {
+			return;
+		}
+
+		ServerPlayer player = source.getPlayer();
+		String name = player.getGameProfile().getName();
+		source.sendSystemMessage(messages().chat("lyrics.resync-sending", null));
+
+		runtime.engine().lyricsResync(player.getUUID(), name)
+			.thenCombine(runtime.engine().lyricsLogin(player.getUUID(), name), (filed, code) -> {
+				if (filed.isEmpty()) {
+					return messages().chat("lyrics.resync-nothing", null);
+				}
+
+				// the code signs in and the editor opens on the song in one click
+				String path = java.net.URI.create(filed.get().url()).getRawPath();
+				String url = code.url() + "&next=" + java.net.URLEncoder.encode(path, java.nio.charset.StandardCharsets.UTF_8);
+				return messages().chat("lyrics.resync", MusicMessages.Args.of().raw("url", url));
+			})
+			.whenComplete((message, error) -> {
+				if (error != null) {
+					runtime.logger().warn("Không gửi được bài hát lên Luna Lyrics: " + error);
+					runtime.send(source, messages().chat("lyrics.store-failed", null));
+					return;
+				}
+
+				runtime.send(source, message);
+			});
 	}
 
 	// ----- likes, favorites, history -----

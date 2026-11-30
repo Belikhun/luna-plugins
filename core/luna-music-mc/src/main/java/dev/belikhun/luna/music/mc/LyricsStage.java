@@ -45,8 +45,14 @@ import java.util.UUID;
  * past it instead of leaving it behind. A line never sinks below the ground
  * under it or below its reader's knees.
  *
- * Particles follow the engine's beat counter: a small burst to either side on
- * each kick, and a few drifting petals while the music is loud.
+ * Particles follow the beat: a small burst to either side on each one, and a
+ * few drifting petals while the music is loud. When the lyrics carry the
+ * song's measured tempo the bursts land on its grid, downbeats harder;
+ * otherwise they follow the engine's ear for the kick drum.
+ *
+ * Kiai time, the stretch somebody marked as the song's high point, turns it
+ * all up: a ring of sparks as it starts, a burst on every beat, more petals,
+ * and lines that are larger, brighter and swell with the beat.
  */
 final class LyricsStage {
 	/**
@@ -85,6 +91,15 @@ final class LyricsStage {
 	/** How many blocks down the ground is looked for under a line. */
 	private static final int GROUND_SCAN = 8;
 
+	/** A line sung in kiai is drawn this many times larger. */
+	private static final float KIAI_SCALE = 1.18f;
+
+	/** How much a kiai line swells on the beat. */
+	private static final float KIAI_PULSE = 0.09f;
+
+	/** Sparks in the ring thrown as kiai begins. */
+	private static final int KIAI_RING = 28;
+
 	private static final int MIN_LIFE_TICKS = 40;
 	private static final int MAX_LIFE_TICKS = 220;
 
@@ -105,6 +120,10 @@ final class LyricsStage {
 		private int nextLine;
 		private int beats;
 		private long lastBurstTick;
+
+		/** The last beat of the measured grid that was answered. */
+		private long gridBeat = Long.MIN_VALUE;
+		private boolean kiai;
 	}
 
 	/** How one player has been moving. */
@@ -173,6 +192,13 @@ final class LyricsStage {
 		private int nextKeyAge;
 		private int shownWord = Integer.MIN_VALUE;
 
+		/** Whether the line is sung in a kiai section: drawn larger, brighter, and swelling on the beat. */
+		private boolean kiai;
+		private long pulseBeat = Long.MIN_VALUE;
+
+		/** How swollen the next target is, 1 right on a beat falling to 0 before the next. */
+		private float pulse;
+
 		private Floating(LyricDisplay display, LyricDisplay halo, SessionKey session, UUID request, Lyrics.Line line, float side, float scale, Vec3 outwards, int life) {
 			this.display = display;
 			this.halo = halo;
@@ -186,7 +212,9 @@ final class LyricsStage {
 		}
 
 		private Floating shown(LyricDisplay display, LyricDisplay halo) {
-			return new Floating(display, halo, session, request, line, side, scale, outwards, life);
+			Floating shown = new Floating(display, halo, session, request, line, side, scale, outwards, life);
+			shown.kiai = kiai;
+			return shown;
 		}
 	}
 
@@ -315,20 +343,22 @@ final class LyricsStage {
 					continue;
 				}
 
+				boolean kiai = lyrics.kiaiAt(line.startMillis());
+
 				for (UUID listener : snapshot.listeners()) {
-					spawn(listener, snapshot.key(), request, line, settings);
+					spawn(listener, snapshot.key(), request, line, settings, kiai);
 				}
 			}
 		}
 
 		if (settings.particles()) {
-			particles(snapshot, cursor);
+			particles(snapshot, cursor, lyrics == null ? null : lyrics.beatAt(now), lyrics != null && lyrics.kiaiAt(now));
 		}
 
 		cursor.beats = snapshot.beats();
 	}
 
-	private void spawn(UUID listener, SessionKey session, UUID request, Lyrics.Line line, Settings settings) {
+	private void spawn(UUID listener, SessionKey session, UUID request, Lyrics.Line line, Settings settings, boolean kiai) {
 		if (!runtime.engine().lyricsVisible(listener)) {
 			return;
 		}
@@ -382,7 +412,7 @@ final class LyricsStage {
 
 		// drawn larger when it is hung far up the road, so it reads from here too
 		float growth = (float) Math.max(1.0, Math.min(MAX_GROWTH, anchor.distanceTo(eye) / distance));
-		float scale = settings.scale() * growth;
+		float scale = settings.scale() * growth * (kiai ? KIAI_SCALE : 1f);
 
 		// its lower edge stays clear of the ground under it, and of its reader's knees
 		// (the knees they will have there: the reference is an eye position)
@@ -400,14 +430,15 @@ final class LyricsStage {
 		float facingPitch = (float) -Math.toDegrees(Math.atan2(reader.y, flat));
 
 		Floating draft = new Floating(null, null, session, request, line, side, scale, outwards, life);
+		draft.kiai = kiai;
 		LyricDisplay halo = null;
 
 		if (settings.glow()) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, kiai))));
 		}
 
-		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1)));
+		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1, kiai)));
 		lines.add(draft.shown(display, halo));
 
 		if (settings.particles()) {
@@ -455,17 +486,40 @@ final class LyricsStage {
 					? wordAt(line.line, snapshot.lyricsMillis() + settings.leadMillis())
 					: line.line.words().size();
 
-				if (line.age < line.nextKeyAge && word == line.shownWord) {
+				// in kiai a line swells on each beat of the measured grid: the beat itself
+				// is a target one tick away, and the targets after it let the swell go
+				Lyrics.Beat beat = current && line.kiai && snapshot.lyrics() != null
+					? snapshot.lyrics().beatAt(snapshot.lyricsMillis() + settings.leadMillis())
+					: null;
+				boolean struck = false;
+
+				if (beat != null && beat.index() != line.pulseBeat) {
+					struck = line.pulseBeat != Long.MIN_VALUE;
+					line.pulseBeat = beat.index();
+				}
+
+				if (line.age < line.nextKeyAge && word == line.shownWord && !struck) {
 					continue;
 				}
 
-				int ahead = Math.min(KEY_TICKS, line.life - line.age);
+				int ahead = Math.max(1, Math.min(struck ? 1 : KEY_TICKS, line.life - line.age));
+
+				if (beat == null) {
+					line.pulse = 0f;
+				} else if (struck) {
+					line.pulse = 1f;
+				} else {
+					double phase = beat.phase() + ahead * 50.0 / beat.point().beatMillis();
+					double fallen = 1.0 - Math.min(1.0, phase * 1.6);
+					line.pulse = phase >= 1.0 ? 0f : (float) (fallen * fallen);
+				}
+
 				line.shownWord = word;
 				line.nextKeyAge = line.age + ahead;
-				line.display.animate(frame(line, line.age + ahead, text(line.line, word)), ahead);
+				line.display.animate(frame(line, line.age + ahead, text(line.line, word, line.kiai)), ahead);
 
 				if (line.halo != null) {
-					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line))), ahead);
+					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, line.kiai))), ahead);
 				}
 			}
 
@@ -507,7 +561,7 @@ final class LyricsStage {
 		float out = smooth((line.life - age) / (float) FADE_OUT_TICKS);
 		float visible = Math.min(in, out);
 
-		float scale = line.scale * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out));
+		float scale = line.scale * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out)) * (1f + KIAI_PULSE * line.pulse);
 		float fall = FALL_BLOCKS - 2f * FALL_BLOCKS * progress;
 		Vec3 drift = line.outwards.scale(0.4 * progress);
 		float roll = line.side * (-5f + 9f * progress);
@@ -574,9 +628,28 @@ final class LyricsStage {
 		);
 	}
 
-	private Component haloText(Lyrics.Line line) {
+	private Component haloText(Lyrics.Line line, boolean kiai) {
 		MusicMessages messages = runtime.messages();
-		return messages.render(messages.mini("lyrics.style.glow", null) + MiniText.escape(line.text()));
+		return messages.render(style("glow", kiai) + MiniText.escape(line.text()));
+	}
+
+	/**
+	 * A word style from messages.yml, its kiai variant when there is one: a
+	 * messages.yml written before kiai existed keeps its everyday colours.
+	 */
+	private String style(String name, boolean kiai) {
+		MusicMessages messages = runtime.messages();
+
+		if (kiai) {
+			String key = "lyrics.style.kiai-" + name;
+			String value = messages.mini(key, null);
+
+			if (!value.equals(key)) {
+				return value;
+			}
+		}
+
+		return messages.mini("lyrics.style." + name, null);
 	}
 
 	private static void remove(Floating line) {
@@ -612,11 +685,11 @@ final class LyricsStage {
 	}
 
 	/** The line with its sung words bright, the one being sung brightest, the rest waiting dim. */
-	private Component text(Lyrics.Line line, int word) {
+	private Component text(Lyrics.Line line, int word, boolean kiai) {
 		MusicMessages messages = runtime.messages();
-		String sung = messages.mini("lyrics.style.sung", null);
-		String now = messages.mini("lyrics.style.current", null);
-		String pending = messages.mini("lyrics.style.pending", null);
+		String sung = style("sung", kiai);
+		String now = style("current", kiai);
+		String pending = style("pending", kiai);
 		StringBuilder mini = new StringBuilder();
 		List<Lyrics.Word> words = line.words();
 
@@ -632,11 +705,36 @@ final class LyricsStage {
 		return messages.render(mini.toString());
 	}
 
-	private void particles(SessionSnapshot snapshot, Cursor cursor) {
-		boolean beat = snapshot.beats() != cursor.beats && tick - cursor.lastBurstTick >= 4;
-		boolean ambient = tick % 9 == 0 && snapshot.level() > 0.12f;
+	/**
+	 * @param grid where the song is on its measured beat grid, null when the lyrics carry no tempo
+	 * @param kiai whether the song is in a kiai section now
+	 */
+	private void particles(SessionSnapshot snapshot, Cursor cursor, Lyrics.Beat grid, boolean kiai) {
+		boolean beat;
+		float strength;
 
-		if (!beat && !ambient) {
+		if (grid != null) {
+			// the measured grid: every beat lands, the first of a bar hardest
+			beat = grid.index() != cursor.gridBeat && cursor.gridBeat != Long.MIN_VALUE && tick - cursor.lastBurstTick >= 3
+				&& snapshot.level() > 0.02f;
+			cursor.gridBeat = grid.index();
+			strength = grid.downbeat() ? 1f : kiai ? 0.6f : 0.3f;
+
+			// outside kiai the offbeats stay quiet: a burst every beat all song long is noise
+			if (beat && !kiai && !grid.downbeat() && grid.inBar() * 2 != grid.point().meter()) {
+				beat = false;
+			}
+		} else {
+			beat = snapshot.beats() != cursor.beats && tick - cursor.lastBurstTick >= 4;
+			strength = snapshot.beatStrength();
+			cursor.gridBeat = Long.MIN_VALUE;
+		}
+
+		boolean entered = kiai && !cursor.kiai;
+		cursor.kiai = kiai;
+		boolean ambient = tick % (kiai ? 4 : 9) == 0 && snapshot.level() > 0.12f;
+
+		if (!beat && !ambient && !entered) {
 			return;
 		}
 
@@ -655,15 +753,29 @@ final class LyricsStage {
 				continue;
 			}
 
+			if (entered) {
+				// kiai begins: a ring of sparks thrown outwards at head height
+				for (int spoke = 0; spoke < KIAI_RING; spoke++) {
+					Vec3 out = direction(spoke * 360f / KIAI_RING, 8f);
+					Vec3 point = player.getEyePosition().add(out.scale(3.2));
+					// count 0: the spread is a velocity
+					MusicCompat.particles(player, ParticleTypes.FIREWORK, point.x, point.y, point.z, (float) out.x, (float) out.y, (float) out.z, 0.28f, 0);
+				}
+			}
+
 			if (beat) {
-				int count = 2 + Math.round(snapshot.beatStrength() * 5);
+				int count = 2 + Math.round(strength * 5) + (kiai ? 3 : 0);
 
 				// one burst to each side, out at the edge of the view like the lyrics
 				for (float side : new float[] {-1f, 1f}) {
 					Vec3 point = around(player, side * (34f + random.nextFloat() * 38f), -4f + random.nextFloat() * 30f, 4.5f + random.nextFloat() * 3.5f);
-					MusicCompat.particles(player, ParticleTypes.END_ROD, point.x, point.y, point.z, 0.35f, 0.35f, 0.35f, 0.015f, count);
+					MusicCompat.particles(player, ParticleTypes.END_ROD, point.x, point.y, point.z, 0.35f, 0.35f, 0.35f, kiai ? 0.04f : 0.015f, count);
 
-					if (snapshot.beatStrength() > 0.55f) {
+					if (kiai && strength >= 1f) {
+						MusicCompat.particles(player, ParticleTypes.FIREWORK, point.x, point.y, point.z, 0.2f, 0.2f, 0.2f, 0.09f, 6);
+					}
+
+					if (strength > 0.55f) {
 						// count 0: the first spread value is the note's colour
 						MusicCompat.particles(player, ParticleTypes.NOTE, point.x, point.y + 0.4, point.z, random.nextFloat(), 0f, 0f, 1f, 0);
 					}
@@ -672,7 +784,7 @@ final class LyricsStage {
 
 			if (ambient) {
 				Vec3 point = around(player, random.nextFloat() * 150f - 75f, 18f + random.nextFloat() * 22f, 5f + random.nextFloat() * 4f);
-				MusicCompat.particles(player, ParticleTypes.CHERRY_LEAVES, point.x, point.y, point.z, 1.6f, 0.6f, 1.6f, 0f, 1 + Math.round(snapshot.level() * 3));
+				MusicCompat.particles(player, ParticleTypes.CHERRY_LEAVES, point.x, point.y, point.z, 1.6f, 0.6f, 1.6f, 0f, 1 + Math.round(snapshot.level() * 3) + (kiai ? 2 : 0));
 			}
 		}
 	}

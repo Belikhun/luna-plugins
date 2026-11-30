@@ -46,6 +46,10 @@ public record MusicConfig(
 	boolean simpMusicEnabled,
 	String simpMusicUrl,
 	String simpMusicAgent,
+	boolean lunaLyricsEnabled,
+	String lunaLyricsUrl,
+	String lunaLyricsToken,
+	boolean lunaLyricsAdminsOnly,
 	boolean autoplayEnabled,
 	boolean autoplayByDefault,
 	String autoplayName,
@@ -74,7 +78,7 @@ public record MusicConfig(
 			file.getString("tools.max-file-size", "200M"),
 			cache,
 			Math.max(64L, file.getLong("cache.max-megabytes", 2048)) * 1024L * 1024L,
-			Math.max(1, file.getLong("cache.max-age-days", 3)) * 86_400L,
+			Math.max(1, file.getLong("cache.max-age-days", 30)) * 86_400L,
 			library,
 			clamp(file.getInt("audio.bitrate", 96_000), 16_000, 320_000),
 			clamp(file.getInt("audio.volume", 70), 0, 200),
@@ -96,6 +100,10 @@ public record MusicConfig(
 			file.getBoolean("lyrics.simpmusic.enabled", true),
 			file.getString("lyrics.simpmusic.url", "https://api-lyrics.simpmusic.org"),
 			file.getString("lyrics.simpmusic.user-agent", "SimpMusicLyrics/1.0"),
+			file.getBoolean("lyrics.luna.enabled", true),
+			stripSlash(file.getString("lyrics.luna.url", "https://lyrics.mc.belikhun.dev")),
+			file.getString("lyrics.luna.token", "").strip(),
+			file.getBoolean("lyrics.luna.admins-only", false),
 			file.getBoolean("autoplay.enabled", true),
 			file.getBoolean("autoplay.default", true),
 			file.getString("autoplay.requester-name", "Tự phát"),
@@ -114,6 +122,16 @@ public record MusicConfig(
 		}
 
 		return base.resolve(path).toAbsolutePath().normalize();
+	}
+
+	private static String stripSlash(String value) {
+		String url = value == null ? "" : value.strip();
+
+		while (url.endsWith("/")) {
+			url = url.substring(0, url.length() - 1);
+		}
+
+		return url;
 	}
 
 	private static int clamp(int value, int min, int max) {
