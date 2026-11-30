@@ -51,7 +51,8 @@ public record MusicConfig(
 	String autoplayName,
 	int autoplayCandidates,
 	int favoritesMax,
-	int historyMax
+	int historyMax,
+	boolean preferSongs
 ) {
 	/**
 	 * @param gameDirectory the server root, which relative paths resolve against
@@ -100,7 +101,8 @@ public record MusicConfig(
 			file.getString("autoplay.requester-name", "Tự phát"),
 			clamp(file.getInt("autoplay.candidates", 25), 5, 50),
 			clamp(file.getInt("favorites.max", 200), 1, 1000),
-			clamp(file.getInt("history.max", 100), 1, 1000)
+			clamp(file.getInt("history.max", 100), 1, 1000),
+			file.getBoolean("search.prefer-songs", true)
 		);
 	}
 

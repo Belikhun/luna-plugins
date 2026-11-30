@@ -40,7 +40,7 @@ class LivePipelineTest {
 
 		MusicConfig config = MusicConfig.from(yaml, temp, temp);
 		YtDlp ytDlp = new YtDlp(config);
-		TrackResolver resolver = new TrackResolver(ytDlp, new LocalLibrary(config));
+		TrackResolver resolver = new TrackResolver(ytDlp, new LocalLibrary(config), false);
 
 		List<Track> hits = resolver.search("rick astley never gonna give you up", 3);
 		assertFalse(hits.isEmpty());

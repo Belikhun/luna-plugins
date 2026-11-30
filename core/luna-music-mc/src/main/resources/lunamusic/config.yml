@@ -21,6 +21,11 @@ search:
   prefix: ytsearch
   # How many results /music search shows.
   results: 5
+  # Play a song's own release from YouTube Music where there is one, rather
+  # than its music video, which often has an intro, dialogue or an outro.
+  # Applies to words, to Spotify track links, and to YouTube links whose video
+  # clearly has a release by the same artist.
+  prefer-songs: true
 
 cache:
   # Downloaded audio, kept between plays. Relative to the server folder.

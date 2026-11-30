@@ -84,6 +84,15 @@ public final class YtDlp {
 		return tracks;
 	}
 
+	/**
+	 * The songs section of a YouTube Music search: releases, not videos. Flat
+	 * entries carry only an id and a name; describe the one that is wanted.
+	 */
+	public List<Track> songs(String query, int limit) throws SourceException, InterruptedException {
+		String encoded = java.net.URLEncoder.encode(query.strip(), java.nio.charset.StandardCharsets.UTF_8);
+		return playlist("https://music.youtube.com/search?q=" + encoded + "#songs", limit);
+	}
+
 	/** Describe one URL. A playlist is refused rather than expanded. */
 	public Track describe(String url) throws SourceException, InterruptedException {
 		JsonObject root = dump(List.of("--no-playlist"), url);

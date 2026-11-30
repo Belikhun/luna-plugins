@@ -122,7 +122,7 @@ public final class MusicEngine implements AutoCloseable {
 		this.config = next;
 		this.ytDlp = new YtDlp(next);
 		this.library = new LocalLibrary(next);
-		this.resolver = new TrackResolver(ytDlp, library);
+		this.resolver = new TrackResolver(ytDlp, library, next.preferSongs());
 		this.cache = new AudioCache(next, ytDlp, work);
 		this.recommender = new Recommender(ytDlp);
 		this.favorites.limit(next.favoritesMax());
