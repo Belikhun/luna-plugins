@@ -694,7 +694,8 @@ final class LyricsStage {
 		List<Lyrics.Word> words = line.words();
 
 		for (int position = 0; position < words.size(); position++) {
-			if (position > 0) {
+			// a syllable ending in a hyphen runs on into the next one: "oh-oh-oh"
+			if (position > 0 && !words.get(position - 1).text().endsWith("-")) {
 				mini.append(' ');
 			}
 
