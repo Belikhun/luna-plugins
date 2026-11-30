@@ -6,8 +6,10 @@ import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
 import dev.belikhun.luna.music.mc.compat.LyricDisplay;
 import dev.belikhun.luna.music.mc.compat.MusicCompat;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -30,10 +32,15 @@ import java.util.UUID;
  * what makes the motion smooth at a handful of packets a second. A word
  * lighting up is the same kind of update with new text.
  *
- * Lines stay where they appeared and keep the facing they appeared with: the
- * text is hung in the world, not on the screen, so turning your head moves it
- * across your view and walking past shows it from the side. A player on the move
- * gets lines placed ahead of them and larger, or they would be left behind.
+ * Lines keep the facing they appeared with: the text is hung in the world,
+ * not on the screen, so turning your head moves it across your view and
+ * walking past shows it from the side. Where it hangs follows the player's
+ * movement, not their camera. Each player's momentum is tracked (a smoothed
+ * velocity, discounted when their path is erratic), a line is placed around
+ * where they will be when it is half sung, and while it lives it is steered
+ * part of the way towards wherever that reckoning has moved to, so somebody
+ * who stops or turns is not left looking at a line down the road. A line
+ * never sinks below the ground under it or below its reader's knees.
  *
  * Particles follow the engine's beat counter: a small burst to either side on
  * each kick, and a few drifting petals while the music is loud.
@@ -57,6 +64,27 @@ final class LyricsStage {
 	/** A line lingers this long after its last word. */
 	private static final int LINGER_TICKS = 22;
 
+	/** How far ahead, at most, a moving player's position is reckoned when a line is placed. */
+	private static final int MAX_LEAD_TICKS = 40;
+
+	/** No lead longer than this, however fast they go, in blocks. */
+	private static final double MAX_LEAD_BLOCKS = 45;
+
+	/** How much of a reckoning's change a living line makes up: 0 hangs still, 1 is glued to the player. */
+	private static final double FOLLOW = 0.6;
+
+	/** A line fades early once it has been steered this far from where it was hung. */
+	private static final double MAX_TRAVEL_BLOCKS = 56;
+
+	/** A line starts this far above its place and ends this far below it. */
+	private static final float FALL_BLOCKS = 0.45f;
+
+	/** A far line is drawn larger to read the same, up to this many times. */
+	private static final float MAX_GROWTH = 3f;
+
+	/** How many blocks down the ground is looked for under a line. */
+	private static final int GROUND_SCAN = 8;
+
 	private static final int MIN_LIFE_TICKS = 40;
 	private static final int MAX_LIFE_TICKS = 220;
 
@@ -79,6 +107,53 @@ final class LyricsStage {
 		private long lastBurstTick;
 	}
 
+	/** How one player has been moving. */
+	private static final class Motion {
+		private static final double SMOOTHING = 0.2;
+
+		private Vec3 last;
+
+		/** Blocks per tick, smoothed over the last second or so. */
+		private Vec3 velocity = Vec3.ZERO;
+
+		/** Distance covered per tick whatever the direction, smoothed the same way. */
+		private double pace;
+
+		private void step(Vec3 now) {
+			Vec3 before = last;
+			last = now;
+
+			if (before == null) {
+				return;
+			}
+
+			Vec3 step = now.subtract(before);
+
+			// a teleport is not a speed
+			if (step.lengthSqr() > 100) {
+				velocity = Vec3.ZERO;
+				pace = 0;
+				return;
+			}
+
+			velocity = velocity.scale(1 - SMOOTHING).add(step.scale(SMOOTHING));
+			pace = pace * (1 - SMOOTHING) + step.length() * SMOOTHING;
+		}
+
+		/**
+		 * The velocity worth extrapolating: the smoothed one, discounted by how
+		 * much of the player's recent motion went one way. Running straight keeps
+		 * all of it; pacing about or circling on the spot keeps almost none.
+		 */
+		private Vec3 momentum() {
+			if (pace < 0.02) {
+				return Vec3.ZERO;
+			}
+
+			return velocity.scale(Math.min(1, velocity.length() / pace));
+		}
+	}
+
 	/** One line in the air for one player. */
 	private static final class Floating {
 		private final LyricDisplay display;
@@ -90,12 +165,25 @@ final class LyricsStage {
 		private final Lyrics.Line line;
 		private final float side;
 		private final float scale;
+
+		/** Where the entity is: every frame is an offset from here. */
+		private final Vec3 anchor;
+
+		/** Where its reader was reckoned to be when it was hung. */
+		private final Vec3 reference;
+
+		/** The way it drifts as it ages: sideways, away from the middle of the view. */
+		private final Vec3 outwards;
+
+		/** How far from its reader it was hung. */
+		private final float distance;
+		private final int leadTicks;
 		private int life;
 		private int age;
 		private int nextKeyAge;
 		private int shownWord = Integer.MIN_VALUE;
 
-		private Floating(LyricDisplay display, LyricDisplay halo, SessionKey session, UUID request, Lyrics.Line line, float side, float scale, int life) {
+		private Floating(LyricDisplay display, LyricDisplay halo, SessionKey session, UUID request, Lyrics.Line line, float side, float scale, Vec3 anchor, Vec3 reference, Vec3 outwards, float distance, int leadTicks, int life) {
 			this.display = display;
 			this.halo = halo;
 			this.session = session;
@@ -103,7 +191,16 @@ final class LyricsStage {
 			this.line = line;
 			this.side = side;
 			this.scale = scale;
+			this.anchor = anchor;
+			this.reference = reference;
+			this.outwards = outwards;
+			this.distance = distance;
+			this.leadTicks = leadTicks;
 			this.life = life;
+		}
+
+		private Floating shown(LyricDisplay display, LyricDisplay halo) {
+			return new Floating(display, halo, session, request, line, side, scale, anchor, reference, outwards, distance, leadTicks, life);
 		}
 	}
 
@@ -111,8 +208,7 @@ final class LyricsStage {
 	private final Random random = new Random();
 	private final Map<SessionKey, Cursor> cursors = new HashMap<>();
 	private final Map<UUID, List<Floating>> floating = new HashMap<>();
-	private final Map<UUID, Vec3> lastPositions = new HashMap<>();
-	private final Map<UUID, Vec3> velocities = new HashMap<>();
+	private final Map<UUID, Motion> motions = new HashMap<>();
 	private final Map<UUID, Integer> slots = new HashMap<>();
 
 	/** Ticks of hearts each player still has coming, after somebody liked the song. */
@@ -195,15 +291,7 @@ final class LyricsStage {
 
 	private void trackMovement() {
 		for (ServerPlayer player : runtime.server().getPlayerList().getPlayers()) {
-			Vec3 now = player.position();
-			Vec3 before = lastPositions.put(player.getUUID(), now);
-
-			if (before != null) {
-				Vec3 step = now.subtract(before);
-
-				// a teleport is not a speed
-				velocities.put(player.getUUID(), step.lengthSqr() > 100 ? Vec3.ZERO : step);
-			}
+			motions.computeIfAbsent(player.getUUID(), ignored -> new Motion()).step(player.position());
 		}
 	}
 
@@ -277,38 +365,42 @@ final class LyricsStage {
 		float yawOffset = side * (27f + random.nextFloat() * 11f);
 		float pitchOffset = SLOTS[slotIndex][1] + (random.nextFloat() * 4f - 2f);
 
-		Vec3 velocity = velocities.getOrDefault(listener, Vec3.ZERO);
-		double speed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
-
-		// someone running or flying gets the line further out and bigger, and led by
-		// where they will be when it is half sung
-		float distance = settings.distance() + (float) Math.min(10, speed * 9);
-		float scale = settings.scale() * (1f + (float) Math.min(1.2, speed * 1.4));
+		Vec3 momentum = momentumOf(listener);
 		int life = Math.max(MIN_LIFE_TICKS, Math.min(MAX_LIFE_TICKS, (int) ((line.endMillis() - line.startMillis()) / 50) + LINGER_TICKS + FADE_IN_TICKS));
-		Vec3 lead = velocity.scale(Math.min(30, life * 0.4));
 
+		// hung around where they will be when the line is half sung, by today's reckoning
+		int leadTicks = Math.min(MAX_LEAD_TICKS, life / 2);
+		Vec3 lead = lead(momentum, leadTicks);
+
+		// a little further out for someone travelling, so a line is not run straight through
+		float distance = settings.distance() + (float) Math.min(6, momentum.length() * 8);
 		float yaw = player.getYRot() + yawOffset;
-		float elevation = Math.max(-28f, Math.min(52f, -player.getXRot() + pitchOffset));
-		Vec3 direction = direction(yaw, elevation);
-		Vec3 anchor = player.getEyePosition().add(direction.scale(distance)).add(lead);
 
-		Floating draft = new Floating(null, null, session, request, line, side, scale, life);
-		LyricDisplay halo = null;
+		// only half of a downward (or upward) look is followed: someone watching
+		// their feet while they dig still gets their lines up at eye level
+		float elevation = Math.max(-10f, Math.min(45f, -player.getXRot() * 0.5f + pitchOffset));
+		Vec3 reference = player.getEyePosition().add(lead);
+		Vec3 offset = direction(yaw, elevation).scale(distance);
+		Vec3 anchor = reference.add(offset);
+		Vec3 outwards = direction(player.getYRot() + side * 90f, 0f);
 
-		// fixed in the world, turned towards where its reader stands as it appears
-		// (or will stand, for someone on the move); it does not follow the camera after that
-		Vec3 reader = player.getEyePosition().add(lead).subtract(anchor);
+		// turned towards where its reader will stand; it does not follow the camera after that
+		Vec3 reader = reference.subtract(anchor);
 		double flat = Math.sqrt(reader.x * reader.x + reader.z * reader.z);
 		float facingYaw = (float) Math.toDegrees(Math.atan2(-reader.x, reader.z));
 		float facingPitch = (float) -Math.toDegrees(Math.atan2(reader.y, flat));
 
+		Floating draft = new Floating(null, null, session, request, line, side, settings.scale(), anchor, reference, outwards, distance, leadTicks, life);
+		LyricDisplay halo = null;
+
 		if (settings.glow()) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, 0, haloText(line), player)));
 		}
 
-		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1)));
-		lines.add(new Floating(display, halo, session, request, line, side, scale, life));
+		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, 0, text(line, -1), player));
+		lines.add(draft.shown(display, halo));
+		float scale = settings.scale();
 
 		if (settings.particles()) {
 			// a few sparks where the line appears
@@ -362,10 +454,18 @@ final class LyricsStage {
 				int ahead = Math.min(KEY_TICKS, line.life - line.age);
 				line.shownWord = word;
 				line.nextKeyAge = line.age + ahead;
-				line.display.animate(frame(line, line.age + ahead, text(line.line, word)), ahead);
+				LyricDisplay.Frame target = frame(line, line.age + ahead, ahead, text(line.line, word), player);
+				line.display.animate(target, ahead);
 
 				if (line.halo != null) {
-					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line))), ahead);
+					line.halo.animate(halo(frame(line, line.age + ahead, ahead, haloText(line.line), player)), ahead);
+				}
+
+				// steered so far that its anchor is nearly out of the client's range: let it go
+				double travelled = Math.sqrt(target.x() * target.x() + target.y() * target.y() + target.z() * target.z());
+
+				if (travelled > MAX_TRAVEL_BLOCKS) {
+					line.life = Math.min(line.life, line.age + ahead + FADE_OUT_TICKS);
 				}
 			}
 
@@ -375,41 +475,110 @@ final class LyricsStage {
 		}
 	}
 
+	/** How far a momentum carries somebody in a number of ticks, within reason. */
+	private static Vec3 lead(Vec3 momentum, int ticks) {
+		Vec3 lead = momentum.scale(ticks);
+
+		if (lead.length() > MAX_LEAD_BLOCKS) {
+			return lead.normalize().scale(MAX_LEAD_BLOCKS);
+		}
+
+		return lead;
+	}
+
+	private Vec3 momentumOf(UUID player) {
+		Motion motion = motions.get(player);
+		return motion == null ? Vec3.ZERO : motion.momentum();
+	}
+
 	/**
 	 * Where a line is at a given age: the whole animation, in one place.
 	 *
-	 * It fades and swells in over the first ticks, sinks a little under two
-	 * blocks across its life while drifting outwards and rolling a few degrees
-	 * from one lean to the other, and lets go by fading and swelling slightly.
+	 * It fades and swells in over the first ticks, sinks a little across its
+	 * life while drifting outwards and rolling a few degrees from one lean to
+	 * the other, and lets go by fading and swelling slightly. Under that, its
+	 * place is steered: the reader's position is reckoned again from their
+	 * momentum, and the line makes up part of the difference from where it was
+	 * hung. It is then kept above the ground and drawn larger the further off
+	 * it has ended up.
+	 *
+	 * @param ahead how many ticks from now the client reaches this frame
 	 */
-	private static LyricDisplay.Frame frame(Floating line, int age, Component text) {
+	private LyricDisplay.Frame frame(Floating line, int age, int ahead, Component text, ServerPlayer player) {
 		float progress = Math.min(1f, age / (float) line.life);
 		float in = smooth(age / (float) FADE_IN_TICKS);
 		float out = smooth((line.life - age) / (float) FADE_OUT_TICKS);
 		float visible = Math.min(in, out);
 
-		float scale = line.scale * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out));
-		float fall = 0.75f - 1.9f * progress;
-		float drift = line.side * 0.4f * progress;
+		Vec3 momentum = momentumOf(player.getUUID());
+		Vec3 eye = player.getEyePosition().add(momentum.scale(ahead));
+		Vec3 reckoned = eye.add(lead(momentum, Math.max(0, line.leadTicks - age)));
+		Vec3 steer = reckoned.subtract(line.reference).scale(FOLLOW);
+
+		float fall = FALL_BLOCKS - 2f * FALL_BLOCKS * progress;
+		Vec3 place = line.anchor
+			.add(steer)
+			.add(line.outwards.scale(0.4 * progress))
+			.add(0, fall, 0);
+
+		float growth = (float) Math.max(1.0, Math.min(MAX_GROWTH, place.distanceTo(eye) / line.distance));
+		float scale = line.scale * growth * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out));
+
+		// its lower edge stays clear of the ground under it, and of its reader's knees
+		double lowest = Math.max(groundUnder(player, place), player.getY() + 0.6) + 0.35 + 0.3 * scale;
+
+		if (place.y < lowest) {
+			place = new Vec3(place.x, lowest, place.z);
+		}
+
+		Vec3 offset = place.subtract(line.anchor);
 		float roll = line.side * (-5f + 9f * progress);
 		float yaw = line.side * (-18f + 9f * progress);
 		int opacity = Math.round(4 + 251 * visible);
 
-		return new LyricDisplay.Frame(text, drift, fall, 0f, yaw, roll, scale, opacity);
+		return new LyricDisplay.Frame(text, (float) offset.x, (float) offset.y, (float) offset.z, yaw, roll, scale, opacity, 0f);
 	}
 
-	/** The glow copy of a frame: a touch lower and behind, and mostly transparent. */
+	/**
+	 * The top of the first solid block under a point, looking a few blocks
+	 * down; far below when there is none, or the chunk is not loaded (never
+	 * loaded for this).
+	 */
+	private static double groundUnder(ServerPlayer player, Vec3 point) {
+		ServerLevel level = player.serverLevel();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+		int x = (int) Math.floor(point.x);
+		int z = (int) Math.floor(point.z);
+		int top = (int) Math.floor(point.y) + 1;
+
+		for (int y = top; y > top - GROUND_SCAN; y--) {
+			cursor.set(x, y, z);
+
+			if (!level.isLoaded(cursor)) {
+				break;
+			}
+
+			if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()) {
+				return y + 1.0;
+			}
+		}
+
+		return -1.0e9;
+	}
+
+	/** The glow copy of a frame: just behind and below it, and mostly transparent. */
 	private static LyricDisplay.Frame halo(LyricDisplay.Frame frame) {
 		int opacity = Math.max(4, Math.round(frame.opacity() * 0.38f));
 		return new LyricDisplay.Frame(
 			frame.text(),
-			frame.x() + 0.035f * frame.scale(),
-			frame.y() - 0.035f * frame.scale(),
-			frame.z() - 0.02f,
+			frame.x(),
+			frame.y(),
+			frame.z(),
 			frame.yawDegrees(),
 			frame.rollDegrees(),
 			frame.scale() * 1.02f,
-			opacity
+			opacity,
+			1f
 		);
 	}
 
@@ -532,8 +701,7 @@ final class LyricsStage {
 
 	void forget(UUID player) {
 		floating.remove(player);
-		lastPositions.remove(player);
-		velocities.remove(player);
+		motions.remove(player);
 		slots.remove(player);
 		hearts.remove(player);
 	}

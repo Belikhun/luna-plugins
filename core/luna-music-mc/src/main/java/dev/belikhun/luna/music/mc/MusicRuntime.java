@@ -49,6 +49,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private final MusicMenu menu;
 	private final MusicActions actions;
 	private final LyricsStage stage;
+	private boolean stageFailed;
 	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 6.5f, 1.5f, 110, true);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
@@ -122,6 +123,7 @@ public final class MusicRuntime implements AutoCloseable {
 	public void reload() {
 		messages = loadMessages();
 		engine.reload(loadConfig());
+		stageFailed = false;
 	}
 
 	public MinecraftServer server() {
@@ -316,7 +318,7 @@ public final class MusicRuntime implements AutoCloseable {
 	/** Call once per server tick, on the server thread. */
 	public void tick() {
 		ticks++;
-		stage.tick(stageSettings);
+		tickStage();
 
 		// five times a second, so a scrolling title moves smoothly; the game only
 		// sends a boss bar what changed, so a still bar costs nothing
@@ -326,6 +328,30 @@ public final class MusicRuntime implements AutoCloseable {
 
 		if (ticks % 20 == 0) {
 			menu.refresh();
+		}
+	}
+
+	/**
+	 * The lyrics are decoration running inside the server's tick: a fault in
+	 * them must cost the lyrics, never the tick. One failure is logged and the
+	 * stage is switched off until the next reload.
+	 */
+	private void tickStage() {
+		if (stageFailed) {
+			return;
+		}
+
+		try {
+			stage.tick(stageSettings);
+		} catch (RuntimeException | Error failure) {
+			stageFailed = true;
+			logger.error("Lời bài hát gặp lỗi và đã tắt cho tới lần tải lại.", failure);
+
+			try {
+				stage.clear();
+			} catch (RuntimeException | Error ignored) {
+				// already failing; the lines die with their players' sessions
+			}
 		}
 	}
 

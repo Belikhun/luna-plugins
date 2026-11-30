@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -40,11 +41,16 @@ public final class LyricDisplay {
 	/**
 	 * Where a display is at one moment, relative to its fixed anchor.
 	 *
+	 * @param x east of the anchor, in blocks: the offset is in the world's axes, not the text's
+	 * @param y above the anchor
+	 * @param z south of the anchor
 	 * @param yawDegrees turn about the text's own vertical axis, away from its fixed facing: a slight 3D lean
 	 * @param rollDegrees tilt in the text's own plane
 	 * @param opacity 4 (invisible) to 255; the client treats 0-3 as fully opaque, so 4 is the floor
+	 * @param behind how far to sit behind and below-right of that place in the text's own frame,
+	 *               as a multiple of the glow's offset: 0 for the text, 1 for its glow copy
 	 */
-	public record Frame(Component text, float x, float y, float z, float yawDegrees, float rollDegrees, float scale, int opacity) {
+	public record Frame(Component text, float x, float y, float z, float yawDegrees, float rollDegrees, float scale, int opacity, float behind) {
 	}
 
 	private final ServerPlayer viewer;
@@ -72,7 +78,7 @@ public final class LyricDisplay {
 	 *
 	 * The text does not turn to follow the camera: it keeps the facing it is
 	 * given here, like a sign hung in the air, so walking round it shows it
-	 * from the side. A text display reads from the side its entity looks
+	 * from the side. Where it hangs can still be moved, through its frames. A text display reads from the side its entity looks
 	 * towards, so the facing is the direction from the text to its reader.
 	 *
 	 * @param facingYaw the game's yaw, in degrees, the text looks along
@@ -126,9 +132,13 @@ public final class LyricDisplay {
 		position.add(DoubleTag.valueOf(anchorZ));
 		tag.put("Pos", position);
 
+		// the entity itself is left unrotated and the facing goes into the
+		// transformation below: the game applies an entity's rotation before its
+		// translation, which would tilt every offset with the text. Unrotated,
+		// "down" is the world's down and a line can be steered in world space.
 		ListTag facing = new ListTag();
-		facing.add(FloatTag.valueOf(facingYaw));
-		facing.add(FloatTag.valueOf(facingPitch));
+		facing.add(FloatTag.valueOf(0f));
+		facing.add(FloatTag.valueOf(0f));
 		tag.put("Rotation", facing);
 
 		tag.putString("billboard", "fixed");
@@ -137,7 +147,9 @@ public final class LyricDisplay {
 		tag.putBoolean("shadow", true);
 		tag.putInt("background", 0);
 		tag.putInt("line_width", lineWidth);
-		tag.putFloat("view_range", 1.0f);
+		// a line that travels with a fast player ends up far from its anchor, and
+		// the range is measured from the anchor
+		tag.putFloat("view_range", 4.0f);
 
 		CompoundTag brightness = new CompoundTag();
 		brightness.putInt("sky", 15);
@@ -147,12 +159,21 @@ public final class LyricDisplay {
 		tag.putString("text", Component.Serializer.toJson(frame.text()));
 		tag.put("text_opacity", ByteTag.valueOf((byte) Math.max(4, Math.min(255, frame.opacity()))));
 
+		// the first rotation is exactly what the game derives from an entity's
+		// yaw and pitch for a fixed display (Display#orientation)
 		Quaternionf rotation = new Quaternionf()
+			.rotationYXZ((float) -Math.toRadians(facingYaw), (float) Math.toRadians(facingPitch), 0f)
 			.rotateY((float) Math.toRadians(frame.yawDegrees()))
 			.rotateZ((float) Math.toRadians(frame.rollDegrees()));
 
+		Vector3f nudge = rotation.transform(new Vector3f(
+			0.035f * frame.scale() * frame.behind(),
+			-0.035f * frame.scale() * frame.behind(),
+			-0.02f * frame.behind()
+		));
+
 		CompoundTag transformation = new CompoundTag();
-		transformation.put("translation", floats(frame.x(), frame.y(), frame.z()));
+		transformation.put("translation", floats(frame.x() + nudge.x, frame.y() + nudge.y, frame.z() + nudge.z));
 		transformation.put("left_rotation", floats(rotation.x, rotation.y, rotation.z, rotation.w));
 		transformation.put("scale", floats(frame.scale(), frame.scale(), frame.scale()));
 		transformation.put("right_rotation", floats(0f, 0f, 0f, 1f));
