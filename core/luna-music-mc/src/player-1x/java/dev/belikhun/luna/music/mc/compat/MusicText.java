@@ -10,9 +10,10 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.ResourceLocation;
 
 /**
- * MiniMessage into a game component, click and hover events included.
+ * MiniMessage into a game component, click and hover events and fonts included.
  *
  * luna-core's own converter leaves those two out on purpose: their classes
  * changed shape inside the range it supports, and the text it renders (menu
@@ -59,6 +60,12 @@ public final class MusicText {
 
 		if (source.color() != null) {
 			style = style.withColor(TextColor.fromRgb(source.color().value()));
+		}
+
+		// the lyric highlight draws from its own font (luna:lyric_fx); dropping it
+		// sends the pill's code points in the default font, where they take width
+		if (source.font() != null) {
+			style = style.withFont(new ResourceLocation(source.font().namespace(), source.font().value()));
 		}
 
 		for (TextDecoration decoration : TextDecoration.values()) {
