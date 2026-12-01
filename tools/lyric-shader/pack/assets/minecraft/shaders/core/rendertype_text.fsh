@@ -15,21 +15,19 @@ in vec4 vertexColor;
 in vec2 texCoord0;
 flat in int lunaFx;
 in vec4 lunaTint;
-in vec2 lunaQuad;
 
 out vec4 fragColor;
 
 void main() {
-	// derivatives are taken out here, where every fragment runs them
+	// the derivative is taken out here, where every fragment runs it
 	vec2 atlas = texCoord0 * vec2(textureSize(Sampler0, 0));
 	float grain = length(vec2(dFdx(atlas.y), dFdy(atlas.y)));
-	float tall = grain / max(length(vec2(dFdx(lunaQuad.y), dFdy(lunaQuad.y))), 0.000001);
 
 	if (lunaFx != 0) {
-		// this pass writes depth, so the pill's glow cannot fade all the way
+		// this pass writes depth, so the beat's glow cannot fade all the way
 		// out: a fragment too faint to see would still hide what is drawn
 		// behind it later
-		vec4 fx = luna_lyric(lunaFx, texelFetch(Sampler0, ivec2(atlas), 0), atlas, grain, lunaQuad.y, tall, lunaTint.a * ColorModulator.a, 0.05);
+		vec4 fx = luna_lyric(lunaFx, texelFetch(Sampler0, ivec2(atlas), 0), atlas, grain, lunaTint.a * ColorModulator.a, 0.05);
 
 		if (fx.a <= 0.0) {
 			discard;

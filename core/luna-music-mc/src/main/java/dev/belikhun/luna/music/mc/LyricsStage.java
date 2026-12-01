@@ -185,8 +185,11 @@ final class LyricsStage {
 	private static final class Floating {
 		private final LyricDisplay display;
 
-		/** A faint tinted copy just behind and below the text: the nearest a text display gets to a glow. */
-		private final LyricDisplay halo;
+		/**
+		 * A faint tinted copy just behind and below the text: the nearest a text display gets to a glow.
+		 * Null for a player with the lyric pack, whose look is flat and whose beat glow the shader draws.
+		 */
+		private LyricDisplay halo;
 		private final SessionKey session;
 		private final UUID request;
 		private final Lyrics.Line line;
@@ -232,16 +235,16 @@ final class LyricsStage {
 
 	/**
 	 * The luna-lyrics-fx pack's contract (tools/lyric-shader/SPEC.md): its shaders
-	 * restyle text in exactly these colours, and its font draws the glowing pill
-	 * behind the word being sung. Only players the proxy reports as holding the
+	 * restyle text in exactly these colours, and its font draws the pill behind
+	 * the word being sung. Only players the proxy reports as holding the
 	 * pack are sent any of it; a client without the font would draw the pill's
 	 * code points as boxes and wrap the line differently.
 	 */
-	private record FxPalette(String sung, String current, String pending, String halo, String pill, String aura) {
+	private record FxPalette(String sung, String current, String pending, String pill) {
 	}
 
-	private static final FxPalette FX = new FxPalette("#E6D2FE", "#FEFAFE", "#6E5E8E", "#C286FA", "#9A6EF6", "#B28AF6");
-	private static final FxPalette FX_KIAI = new FxPalette("#FEE68A", "#FEFAEA", "#8E6E5E", "#FA923E", "#F6762A", "#F6A23E");
+	private static final FxPalette FX = new FxPalette("#E6D2FE", "#FEFAFE", "#6E5E8E", "#9A6EF6");
+	private static final FxPalette FX_KIAI = new FxPalette("#FEE68A", "#FEFAEA", "#8E6E5E", "#F6762A");
 	/** The pack's beat markers exist for 16 phases of the world tick, and stop meaning a beat past this age. */
 	private static final int BEAT_PHASES = 16;
 	private static final int BEAT_REST_TICKS = 12;
@@ -249,8 +252,6 @@ final class LyricsStage {
 	private static final int PILL_ENTER = 0xF530;
 	private static final int PILL_CAP_LEFT = 0xF500;
 	private static final int PILL_ALIGN = 0xF531;
-	/** The font's advance for {@link #PILL_ALIGN}: a cap's width less its 1 px of ink. */
-	private static final int PILL_ALIGN_ADVANCE = 15;
 	private static final int PILL_CAP_RIGHT = 0xF501;
 	private static final int PILL_BAR = 0xF510;
 	private static final int PILL_BACK = 0xF520;
@@ -477,9 +478,10 @@ final class LyricsStage {
 		draft.kiai = kiai;
 		LyricDisplay halo = null;
 
-		if (settings.glow()) {
+		// the pack's look is flat, so its players get no glow copy
+		if (settings.glow() && !fx) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, -1, kiai, fx, -1))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, kiai))));
 		}
 
 		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1, kiai, fx, -1)));
@@ -586,8 +588,14 @@ final class LyricsStage {
 				line.nextKeyAge = line.age + ahead;
 				line.display.animate(frame(line, line.age + ahead, text(line.line, word, line.kiai, fx, beatPhase)), ahead);
 
+				if (line.halo != null && fx) {
+					// the pack finished loading while the line was up
+					line.halo.remove();
+					line.halo = null;
+				}
+
 				if (line.halo != null) {
-					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, word, line.kiai, fx, beatPhase))), ahead);
+					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, line.kiai))), ahead);
 				}
 			}
 
@@ -725,14 +733,8 @@ final class LyricsStage {
 		return String.format("#%02X%02X%02X", red, green, blue);
 	}
 
-	private Component haloText(Lyrics.Line line, int word, boolean kiai, boolean fx, int phase) {
-		MusicMessages messages = runtime.messages();
-
-		if (fx) {
-			return messages.render(auraText(line, word, kiai ? FX_KIAI : FX, kiai ? phase : -1));
-		}
-
-		return messages.render(style("glow", kiai) + MiniText.escape(line.text()));
+	private Component haloText(Lyrics.Line line, boolean kiai) {
+		return runtime.messages().render(style("glow", kiai) + MiniText.escape(line.text()));
 	}
 
 	/**
@@ -755,29 +757,6 @@ final class LyricsStage {
 
 		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
 			if ((advance >> bit & 1) != 0) {
-				out.appendCodePoint(PILL_BACK + bit);
-			}
-		}
-
-		return out.toString();
-	}
-
-	/**
-	 * Empty space {@code advance} px wide in the pill font, from the spaces it
-	 * already has: whole caps' worth forward, then back the difference.
-	 */
-	private static String gap(int advance) {
-		int forward = PILL_ALIGN_ADVANCE;
-		int steps = (advance + forward - 1) / forward;
-		int back = steps * forward - advance;
-		StringBuilder out = new StringBuilder();
-
-		for (int step = 0; step < steps; step++) {
-			out.appendCodePoint(PILL_ALIGN);
-		}
-
-		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
-			if ((back >> bit & 1) != 0) {
 				out.appendCodePoint(PILL_BACK + bit);
 			}
 		}
@@ -882,7 +861,7 @@ final class LyricsStage {
 	private Component fxText(Lyrics.Line line, int word, boolean kiai, int phase) {
 		FxPalette rest = kiai ? FX_KIAI : FX;
 		FxPalette palette = kiai && phase >= 0
-			? new FxPalette(beat(rest.sung(), phase), beat(rest.current(), phase), beat(rest.pending(), phase), beat(rest.halo(), phase), beat(rest.pill(), phase), beat(rest.aura(), phase))
+			? new FxPalette(beat(rest.sung(), phase), beat(rest.current(), phase), beat(rest.pending(), phase), beat(rest.pill(), phase))
 			: rest;
 		StringBuilder mini = new StringBuilder();
 		List<Lyrics.Word> words = line.words();
@@ -913,46 +892,6 @@ final class LyricsStage {
 		}
 
 		return runtime.messages().render(mini.toString());
-	}
-
-	/**
-	 * The halo copy in the pack's markers: every word that can carry a pill gets
-	 * an aura before it, which the shader draws as a haze around the whole line.
-	 * The word being sung is left out, only its width kept: the displays are
-	 * see-through, so nothing decides which of the two is drawn last, and a halo
-	 * drawn over the pill turns its word purple.
-	 */
-	private String auraText(Lyrics.Line line, int word, FxPalette rest, int phase) {
-		String halo = beat(rest.halo(), phase);
-		String aura = beat(rest.aura(), phase);
-		StringBuilder mini = new StringBuilder();
-		List<Lyrics.Word> words = line.words();
-		int lineWidth = runtime.stageSettings().lineWidth();
-
-		for (int position = 0; position < words.size(); position++) {
-			if (position > 0 && !words.get(position - 1).text().endsWith("-")) {
-				mini.append(' ');
-			}
-
-			String text = words.get(position).text();
-
-			if (position == word && pillFits(words, position, lineWidth)) {
-				mini.append("<font:").append(FX_FONT).append('>')
-					.append(gap(FontWidths.advance(text)))
-					.append("<reset>");
-				continue;
-			}
-
-			if (pillFits(words, position, lineWidth)) {
-				mini.append("<font:").append(FX_FONT).append("><").append(aura).append('>')
-					.append(pill(FontWidths.advance(text)))
-					.append("<reset>");
-			}
-
-			mini.append('<').append(halo).append('>').append(MiniText.escape(text)).append("<reset>");
-		}
-
-		return mini.toString();
 	}
 
 	private Component text(Lyrics.Line line, int word, boolean kiai, boolean fx, int phase) {
