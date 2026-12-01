@@ -13,6 +13,7 @@ import dev.belikhun.luna.music.mc.voice.LunaMusicVoicechatPlugin;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
@@ -186,6 +187,16 @@ public final class LunaMusicLive {
 		});
 
 		new MusicCommands(() -> runtime).register(server.getCommands().getDispatcher());
+
+		// /reload builds a fresh dispatcher and asks every listener for its
+		// commands again; without this only the FML copy answers, and that copy
+		// was stopped above, so /music would say it is not ready. LOWEST runs
+		// after the FML copy, and the newest injected copy last, so its nodes win.
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RegisterCommandsEvent.class, event -> {
+			if (runtime != null) {
+				new MusicCommands(() -> runtime).register(event.getDispatcher());
+			}
+		});
 
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			server.getCommands().sendCommands(player);
