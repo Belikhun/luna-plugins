@@ -895,11 +895,17 @@ final class LyricsStage {
 
 			String text = words.get(position).text();
 
-			// after the space, right before its word, as the pack's emitter requires
+			// after the space, right before its word, as the pack's emitter requires;
+			// the word is drawn from the pill's font too, which shares its glyph
+			// sheet and so its draw call, and is drawn after it (SPEC.md, section 2)
 			if (position == word && pillFits(words, word, lineWidth)) {
 				mini.append("<font:").append(FX_FONT).append("><").append(palette.pill()).append('>')
 					.append(pill(FontWidths.advance(text)))
 					.append("<reset>");
+				mini.append("<font:").append(FX_FONT).append("><").append(palette.current()).append('>')
+					.append(MiniText.escape(text))
+					.append("<reset>");
+				continue;
 			}
 
 			String colour = position < word ? palette.sung() : position == word ? palette.current() : palette.pending();

@@ -115,7 +115,9 @@ With the pen at the word's start, emit in font `luna:lyric_fx`, coloured with th
 3. U+F501
 4. for each set bit k of `W`, highest first: U+F520 + k
 
-then the word itself in the default font with the `current` marker. `pill()` in `build.py` is the
+then the word itself with the `current` marker, **also in font `luna:lyric_fx`**, which includes the
+default font's glyphs (the same three includes vanilla's `default.json` lists), so it measures the
+same. `pill()` in `build.py` is the
 reference.
 
 Example, `W = 23` (`W − 1 = 22 = 16 + 4 + 2`, `W = 16 + 4 + 2 + 1`):
@@ -124,7 +126,7 @@ Example, `W = 23` (`W − 1 = 22 = 16 + 4 + 2`, `W = 16 + 4 + 2 + 1`):
 F530 F500 F531  F514 F520  F512 F520  F511 F520  F501  F524 F522 F521 F520
 ```
 
-In MiniMessage: `<font:luna:lyric_fx><#9A6EF6>…</#9A6EF6></font><#FEFAFE>word`.
+In MiniMessage: `<font:luna:lyric_fx><#9A6EF6>…</#9A6EF6><#FEFAFE>word</#FEFAFE></font>`.
 
 The net advance is 0 and the pen never goes further right than the word's own end, so the client's
 line breaker sees nothing new. Two conditions keep that true:
@@ -164,9 +166,12 @@ Nothing else depends on it. Without it the line looks as rows 1 and 2 do.
 ## 4. Text display flags
 
 No change is needed. Keep `see_through: true`: that program does no depth test and writes no depth,
-so the pill, its glow and the word blend in the order they are drawn (pill first, verified from
-`MultiBufferSource.BufferSource`: the pill's font has its own glyph sheet, so its buffer is flushed
-when the word's first glyph arrives).
+so the pill, its glow and the word blend in the order they are drawn. That order is only certain
+inside one draw call, which is why the word is emitted in the pill's font: on one glyph sheet the
+quads go down in string order, pill first. A word left in the default font sits on another sheet,
+and vanilla's `BufferSource` happens to flush the pill's buffer when the word's first glyph arrives,
+but ImmediatelyFast keeps one buffer per sheet and drew the pill over the word (seen in game
+2026-12-01).
 
 `rendertype_text` (see-through off) is overridden too and adds fog, but it is the weaker choice: the
 glow is cut at 5 % alpha because fainter fragments would still write depth, and the word and the

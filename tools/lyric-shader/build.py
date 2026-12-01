@@ -373,6 +373,15 @@ def write_font(advances: dict[int, int]) -> dict[int, float]:
 			"chars": [chr(CP_BAR + bit)],
 		})
 
+	# The word in the pill is drawn from this font too, so that it shares the
+	# pill's glyph sheet and therefore its draw call: glyphs on one sheet are
+	# drawn in string order, pill first. On separate sheets the order of the two
+	# batches is the renderer's choice (ImmediatelyFast keeps one buffer per sheet
+	# and draws the word first). The default font's own includes give the word
+	# exactly the widths it has there.
+	for include in ("minecraft:include/space", "minecraft:include/default", "minecraft:include/unifont"):
+		providers.append({"type": "reference", "id": include})
+
 	target = PACK / "assets/luna/font/lyric_fx.json"
 	target.write_text(json.dumps({"providers": providers}, indent="\t") + "\n", encoding="utf-8", newline="\n")
 
