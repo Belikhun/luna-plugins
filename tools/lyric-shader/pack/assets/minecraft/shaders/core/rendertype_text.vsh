@@ -25,6 +25,12 @@ out vec2 texCoord0;
 flat out int lunaFx;
 out vec4 lunaTint;
 
+// where in its quad a fragment is, (0, 0) at the top left: a glyph is four
+// vertices in the order top left, bottom left, bottom right, top right
+out vec2 lunaQuad;
+
+const vec2 LUNA_CORNERS[4] = vec2[4](vec2(0.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0));
+
 void main() {
 	gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
 
@@ -35,5 +41,6 @@ void main() {
 	texCoord0 = UV0;
 
 	lunaFx = luna_marker(Color.rgb);
+	lunaQuad = LUNA_CORNERS[gl_VertexID % 4];
 	lunaTint = vec4(light.rgb, Color.a * light.a);
 }

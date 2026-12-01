@@ -6,7 +6,25 @@
 // normalised floats, so it is rounded back to bytes and compared whole.
 // Alpha is never part of the key: text_opacity moves it every frame.
 //
-// The result is role | 8 (kiai) | 16 (shadow pass), 0 for any other text.
+// The result is role | 8 (kiai) | 16 (shadow pass) | 32 (beat) | phase << 6,
+// 0 for any other text.
+
+// How far `c` sits below a beat family's first colour: green counts the low
+// two bits of the phase and blue the high two, `step` bytes each. -1 when it
+// is not one of the family's 16.
+int luna_phase(ivec3 c, ivec3 first, int step) {
+	ivec3 d = first - c;
+
+	if (d.r != 0 || d.g < 0 || d.b < 0 || d.g > 3 * step || d.b > 3 * step) {
+		return -1;
+	}
+
+	if (d.g % step != 0 || d.b % step != 0) {
+		return -1;
+	}
+
+	return d.g / step + 4 * (d.b / step);
+}
 
 int luna_marker(vec3 rgb) {
 	ivec3 c = ivec3(round(rgb * 255.0));
@@ -22,6 +40,8 @@ int luna_marker(vec3 rgb) {
 	if (key == 0x30213E) { return 20; } // halo, shadow
 	if (key == 0x9A6EF6) { return 5; } // pill
 	if (key == 0x261B3D) { return 21; } // pill, shadow
+	if (key == 0xB28AF6) { return 6; } // aura
+	if (key == 0x2C223D) { return 22; } // aura, shadow
 	if (key == 0xFEE68A) { return 9; } // sung, kiai
 	if (key == 0x3F3922) { return 25; } // sung, kiai, shadow
 	if (key == 0xFEFAEA) { return 10; } // current, kiai
@@ -32,6 +52,82 @@ int luna_marker(vec3 rgb) {
 	if (key == 0x3E240F) { return 28; } // halo, kiai, shadow
 	if (key == 0xF6762A) { return 13; } // pill, kiai
 	if (key == 0x3D1D0A) { return 29; } // pill, kiai, shadow
+	if (key == 0xF6A23E) { return 14; } // aura, kiai
+	if (key == 0x3D280F) { return 30; } // aura, kiai, shadow
+
+	int phase;
+
+	phase = luna_phase(c, ivec3(250, 230, 138), 4); // sung, kiai, beat
+
+	if (phase >= 0) {
+		return 41 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(62, 57, 34), 1); // sung, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 57 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(250, 250, 234), 4); // current, kiai, beat
+
+	if (phase >= 0) {
+		return 42 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(62, 62, 58), 1); // current, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 58 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(138, 110, 94), 4); // pending, kiai, beat
+
+	if (phase >= 0) {
+		return 43 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(34, 27, 23), 1); // pending, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 59 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(246, 146, 62), 4); // halo, kiai, beat
+
+	if (phase >= 0) {
+		return 44 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(61, 36, 15), 1); // halo, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 60 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(242, 118, 42), 4); // pill, kiai, beat
+
+	if (phase >= 0) {
+		return 45 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(60, 29, 10), 1); // pill, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 61 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(242, 162, 62), 4); // aura, kiai, beat
+
+	if (phase >= 0) {
+		return 46 + phase * 64;
+	}
+
+	phase = luna_phase(c, ivec3(60, 40, 15), 1); // aura, kiai, beat, shadow
+
+	if (phase >= 0) {
+		return 62 + phase * 64;
+	}
 
 	return 0;
 }

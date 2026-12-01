@@ -26,9 +26,21 @@ ZIP = HERE / "luna-lyrics-fx.zip"
 # ── markers ──────────────────────────────────────────────────────────────────
 # A text colour the shader recognises. Every channel is 2 mod 4, so the game's
 # shadow colour (a quarter, in float, truncated) never sits on a rounding edge.
-ROLES = {"sung": 1, "current": 2, "pending": 3, "halo": 4, "pill": 5}
+ROLES = {"sung": 1, "current": 2, "pending": 3, "halo": 4, "pill": 5, "aura": 6}
 KIAI = 8
 SHADOW = 16
+BEAT = 32
+PHASE_SHIFT = 6	# the beat phase, 0..15, sits in bits 6 to 9
+
+# A kiai marker has 16 beat variants, one per phase (the beat's world tick & 15).
+# Variant p is the rest colour with red one step down (which is what says "beat"),
+# green (p & 3) steps down and blue (p >> 2) steps down, a step being 4: the
+# smallest change that moves the shadow's quarter bucket too.
+BEAT_PHASES = 16
+BEAT_STEP = 4
+# The server goes back to the rest marker once a beat is this many ticks old. It
+# has to be under BEAT_PHASES, where the age wraps and the pulse would fire again.
+BEAT_REST_AFTER_TICKS = 12
 
 MARKERS = [
 	# role, kiai, colour
@@ -37,18 +49,26 @@ MARKERS = [
 	("pending", False, 0x6E5E8E),
 	("halo", False, 0xC286FA),
 	("pill", False, 0x9A6EF6),
+	("aura", False, 0xB28AF6),
 	("sung", True, 0xFEE68A),
 	("current", True, 0xFEFAEA),
 	("pending", True, 0x8E6E5E),
 	("halo", True, 0xFA923E),
 	("pill", True, 0xF6762A),
+	("aura", True, 0xF6A23E),
+]
+
+# The chat colours and their shadows: text the game draws all the time.
+ORDINARY = [
+	0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+	0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
 ]
 
 # ── pill glyphs ──────────────────────────────────────────────────────────────
 FONT = "luna:lyric_fx"
-CELL_HEIGHT = 20	# font pixels; the cell's top is 6 px above the line's top
-ASCENT = 13
-CAP_WIDTH = 8
+CELL_HEIGHT = 32	# font pixels; the cell's top is 12 px above the line's top
+ASCENT = 19
+CAP_WIDTH = 16
 BAR_BITS = 8	# bars of 1, 2, 4 … 128 px
 
 CP_CAP_LEFT = 0xF500
@@ -63,8 +83,8 @@ KIND_BAR = 2
 KIND_CAP_RIGHT = 3
 
 # What a bar shows without the shader: a flat translucent band, rows of the cell.
-BAND_TOP = 4
-BAND_BOTTOM = 16	# exclusive
+BAND_TOP = 10
+BAND_BOTTOM = 22	# exclusive
 BAND_ALPHA = 96
 BAND_EDGE_ALPHA = 44
 
@@ -92,26 +112,51 @@ def vertex_colour(colour: int, shadow: bool) -> int:
 	return red << 16 | green << 8 | blue
 
 
+def beat_colour(colour: int, phase: int) -> int:
+	"""The beat variant of a kiai marker for one phase."""
+	red = (colour >> 16 & 255) - BEAT_STEP
+	green = (colour >> 8 & 255) - BEAT_STEP * (phase & 3)
+	blue = (colour & 255) - BEAT_STEP * (phase >> 2)
+
+	if min(red, green, blue) < 0:
+		raise SystemExit(f"marker {colour:06X} has no room for its beat variants")
+
+	return red << 16 | green << 8 | blue
+
+
 def marker_table() -> list[dict]:
+	"""Every vertex colour the shader reacts to: rest markers, beat variants, and the shadow of each."""
 	rows = []
 
 	for role, kiai, colour in MARKERS:
-		for shadow in (False, True):
-			fx = ROLES[role] | (KIAI if kiai else 0) | (SHADOW if shadow else 0)
-			rows.append({
-				"role": role,
-				"kiai": kiai,
-				"shadow": shadow,
-				"text": colour,
-				"vertex": vertex_colour(colour, shadow),
-				"fx": fx,
-			})
+		variants = [(None, colour)]
+
+		if kiai:
+			variants += [(phase, beat_colour(colour, phase)) for phase in range(BEAT_PHASES)]
+
+		for phase, text in variants:
+			for shadow in (False, True):
+				fx = ROLES[role] | (KIAI if kiai else 0) | (SHADOW if shadow else 0)
+
+				if phase is not None:
+					fx |= BEAT | phase << PHASE_SHIFT
+
+				rows.append({
+					"role": role,
+					"kiai": kiai,
+					"shadow": shadow,
+					"phase": phase,
+					"text": text,
+					"vertex": vertex_colour(text, shadow),
+					"fx": fx,
+				})
 
 	return rows
 
 
 def check_markers(rows: list[dict]) -> None:
 	seen = {}
+	ordinary = set(ORDINARY) | {vertex_colour(colour, True) for colour in ORDINARY}
 
 	for row in rows:
 		if not row["shadow"] and row["vertex"] != row["text"]:
@@ -120,15 +165,33 @@ def check_markers(rows: list[dict]) -> None:
 		if row["vertex"] in seen:
 			raise SystemExit(f"vertex colour {row['vertex']:06X} is claimed twice")
 
-		if row["vertex"] in (0xFFFFFF, 0x3F3F3F, 0x000000):
+		if row["vertex"] in ordinary:
 			raise SystemExit(f"vertex colour {row['vertex']:06X} is ordinary text")
 
 		seen[row["vertex"]] = row
 
-	for role, kiai, colour in MARKERS:
 		for shift in (16, 8, 0):
-			if (colour >> shift & 255) % 4 != 2:
-				raise SystemExit(f"marker {colour:06X} has a channel that is not 2 mod 4")
+			if (row["text"] >> shift & 255) % 4 != 2:
+				raise SystemExit(f"marker {row['text']:06X} has a channel that is not 2 mod 4")
+
+	# The shader does not list the beat variants: it measures how far a colour is
+	# below the family's first one (beat_family). That holds only if every variant
+	# lands exactly where the arithmetic says, shadows included.
+	for row in rows:
+		if row["phase"] is None:
+			continue
+
+		base, step = beat_family(rows, row["role"], row["shadow"])
+		expected = base - (step * (row["phase"] & 3) << 8) - step * (row["phase"] >> 2)
+
+		if row["vertex"] != expected:
+			raise SystemExit(f"beat variant {row['text']:06X} lands on {row['vertex']:06X}, not {expected:06X}")
+
+
+def beat_family(rows: list[dict], role: str, shadow: bool) -> tuple[int, int]:
+	"""The vertex colour of a role's phase 0 variant, and what one step is in vertex bytes."""
+	first = next(row for row in rows if row["role"] == role and row["shadow"] == shadow and row["phase"] == 0)
+	return first["vertex"], 1 if shadow else BEAT_STEP
 
 
 def write_marker_glsl(rows: list[dict]) -> None:
@@ -141,7 +204,25 @@ def write_marker_glsl(rows: list[dict]) -> None:
 		"// normalised floats, so it is rounded back to bytes and compared whole.",
 		"// Alpha is never part of the key: text_opacity moves it every frame.",
 		"//",
-		"// The result is role | 8 (kiai) | 16 (shadow pass), 0 for any other text.",
+		"// The result is role | 8 (kiai) | 16 (shadow pass) | 32 (beat) | phase << 6,",
+		"// 0 for any other text.",
+		"",
+		"// How far `c` sits below a beat family's first colour: green counts the low",
+		"// two bits of the phase and blue the high two, `step` bytes each. -1 when it",
+		"// is not one of the family's 16.",
+		"int luna_phase(ivec3 c, ivec3 first, int step) {",
+		"\tivec3 d = first - c;",
+		"",
+		"\tif (d.r != 0 || d.g < 0 || d.b < 0 || d.g > 3 * step || d.b > 3 * step) {",
+		"\t\treturn -1;",
+		"\t}",
+		"",
+		"\tif (d.g % step != 0 || d.b % step != 0) {",
+		"\t\treturn -1;",
+		"\t}",
+		"",
+		"\treturn d.g / step + 4 * (d.b / step);",
+		"}",
 		"",
 		"int luna_marker(vec3 rgb) {",
 		"\tivec3 c = ivec3(round(rgb * 255.0));",
@@ -150,8 +231,31 @@ def write_marker_glsl(rows: list[dict]) -> None:
 	]
 
 	for row in rows:
+		if row["phase"] is not None:
+			continue
+
 		note = row["role"] + (", kiai" if row["kiai"] else "") + (", shadow" if row["shadow"] else "")
 		lines.append(f"\tif (key == 0x{row['vertex']:06X}) {{ return {row['fx']}; }} // {note}")
+
+	lines += ["", "\tint phase;"]
+
+	for role, kiai, colour in MARKERS:
+		if not kiai:
+			continue
+
+		for shadow in (False, True):
+			first, step = beat_family(rows, role, shadow)
+			fx = ROLES[role] | KIAI | BEAT | (SHADOW if shadow else 0)
+			vector = f"ivec3({first >> 16 & 255}, {first >> 8 & 255}, {first & 255})"
+			note = role + ", kiai, beat" + (", shadow" if shadow else "")
+			lines += [
+				"",
+				f"\tphase = luna_phase(c, {vector}, {step}); // {note}",
+				"",
+				"\tif (phase >= 0) {",
+				f"\t\treturn {fx} + phase * {1 << PHASE_SHIFT};",
+				"\t}",
+			]
 
 	lines += ["", "\treturn 0;", "}", ""]
 	target = PACK / "assets/minecraft/shaders/include/luna_lyrics_markers.glsl"
@@ -362,8 +466,16 @@ def main() -> None:
 				"text": f"#{row['text']:06X}",
 				"shadowVertex": f"#{vertex_colour(row['text'], True):06X}",
 			}
-			for row in rows if not row["shadow"]
+			for row in rows if not row["shadow"] and row["phase"] is None
 		],
+		"beat": {
+			"phases": BEAT_PHASES,
+			"restAfterTicks": BEAT_REST_AFTER_TICKS,
+			**{
+				role: [f"#{beat_colour(colour, phase):06X}" for phase in range(BEAT_PHASES)]
+				for role, kiai, colour in MARKERS if kiai
+			},
+		},
 		"advances": {f"U+{cp:04X}": value for cp, value in sorted(advances.items())},
 		"example": {"W": 23, "pill": " ".join(f"U+{cp:04X}" for cp in pill(23))},
 	}
