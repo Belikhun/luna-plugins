@@ -20,6 +20,9 @@ import java.util.Set;
  * is the same song.
  */
 public final class TrackResolver {
+	/** How many search hits a play looks through for one that is not a music video. */
+	private static final int PLAY_CANDIDATES = 5;
+
 	/** A release may be this much longer than its video and still be the same song. */
 	private static final long LONGER_SECONDS = 20;
 
@@ -75,13 +78,17 @@ public final class TrackResolver {
 			}
 		}
 
-		List<Track> hits = ytDlp.search(query, 1);
+		List<Track> hits = ytDlp.search(query, PLAY_CANDIDATES);
 
 		if (hits.isEmpty()) {
 			throw new SourceException(SourceException.Kind.NOT_FOUND, "không tìm thấy \"" + query + "\"");
 		}
 
-		return hits.get(0);
+		// a music video only when every hit is one
+		return hits.stream()
+			.filter(hit -> !SongFinder.musicVideo(hit.title()))
+			.findFirst()
+			.orElse(hits.get(0));
 	}
 
 	/**
@@ -126,9 +133,13 @@ public final class TrackResolver {
 		return sameArtist && sameLength && !otherVersion ? song : video;
 	}
 
-	/** Search results to pick from: the song's own release first when there is one, then the videos. */
+	/**
+	 * Search results to pick from: the song's own release first when there is
+	 * one, then the videos, music videos last.
+	 */
 	public List<Track> search(String query, int limit) throws SourceException, InterruptedException {
 		List<Track> hits = new ArrayList<>(ytDlp.search(query, limit));
+		hits.sort(java.util.Comparator.comparing(hit -> SongFinder.musicVideo(hit.title())));
 
 		if (!preferSongs) {
 			return hits;

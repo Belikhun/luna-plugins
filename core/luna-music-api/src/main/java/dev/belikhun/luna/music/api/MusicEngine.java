@@ -111,6 +111,7 @@ public final class MusicEngine implements AutoCloseable {
 		this.prefs = new ListenerPrefs(dataDirectory.resolve("listeners.json"), config.listeningByDefault());
 		this.lyricsPrefs = new ListenerPrefs(dataDirectory.resolve("lyrics.json"), config.lyricsByDefault());
 		this.lyrics = new LyricsService(logger, config, work);
+		this.lyrics.captions(track -> ytDlp.autoCaptionUrl(track.url()));
 		this.history = new RequestLog(dataDirectory.resolve("history.ndjson"));
 		this.favorites = new PlayerTracks(dataDirectory.resolve("favorites"), config.favoritesMax());
 		this.heard = new PlayerTracks(dataDirectory.resolve("history"), config.historyMax());

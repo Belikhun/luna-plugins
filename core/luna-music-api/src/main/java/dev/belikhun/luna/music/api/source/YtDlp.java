@@ -93,6 +93,40 @@ public final class YtDlp {
 		return playlist("https://music.youtube.com/search?q=" + encoded + "#songs", limit);
 	}
 
+	/**
+	 * Where a video's automatic captions in its own language can be fetched as
+	 * json3 (the "-orig" track: speech recognition, timed word by word), or
+	 * null when it has none. The URL is signed and short-lived: fetch it now.
+	 */
+	public String autoCaptionUrl(String url) throws SourceException, InterruptedException {
+		JsonObject root = dump(List.of("--no-playlist", "--skip-download"), url);
+		JsonElement captions = root.get("automatic_captions");
+
+		if (captions == null || !captions.isJsonObject()) {
+			return null;
+		}
+
+		for (java.util.Map.Entry<String, JsonElement> entry : captions.getAsJsonObject().entrySet()) {
+			if (!entry.getKey().endsWith("-orig") || !entry.getValue().isJsonArray()) {
+				continue;
+			}
+
+			for (JsonElement format : entry.getValue().getAsJsonArray()) {
+				if (!format.isJsonObject() || !"json3".equals(string(format.getAsJsonObject(), "ext"))) {
+					continue;
+				}
+
+				String link = string(format.getAsJsonObject(), "url");
+
+				if (!link.isEmpty()) {
+					return link;
+				}
+			}
+		}
+
+		return null;
+	}
+
 	/** Describe one URL. A playlist is refused rather than expanded. */
 	public Track describe(String url) throws SourceException, InterruptedException {
 		JsonObject root = dump(List.of("--no-playlist"), url);

@@ -30,7 +30,13 @@ import java.util.concurrent.Executor;
 /**
  * Finds a track's synced lyrics and keeps them beside the audio.
  *
- * Two sources, asked in the order that gives the best timing:
+ * Luna Lyrics, the server's own store, wins over everything. After it, the
+ * sources are asked in the order that gives the best timing:
+ *
+ * YouTube's automatic captions in the video's own language, when the video has
+ * them: speech recognition times every word against the very upload that is
+ * playing. Recognition of singing is rough, but the timing is measured; the
+ * owner prefers it to SimpMusic. It can be switched off in config.yml.
  *
  * SimpMusic Lyrics is keyed by YouTube video id, so what it returns was timed
  * against the very upload that is playing, music-video intro and all, and it
@@ -58,6 +64,15 @@ public final class LyricsService {
 	private static final long MEMORY_REVALIDATE_MILLIS = 20_000L;
 
 	private static final String SIMPMUSIC = "SimpMusic";
+	private static final String YOUTUBE = "YouTube";
+
+	/** Where a track's automatic captions can be fetched; null when it has none. */
+	@FunctionalInterface
+	public interface CaptionSource {
+		String captionUrl(Track track) throws Exception;
+	}
+
+	private volatile CaptionSource captions = track -> null;
 	private static final String LRCLIB = "LRCLIB";
 
 	private final LunaLogger logger;
@@ -77,6 +92,11 @@ public final class LyricsService {
 			.followRedirects(HttpClient.Redirect.NORMAL)
 			.build();
 		this.luna = new LunaLyricsClient(http);
+	}
+
+	/** How automatic captions are found: the engine hands in its yt-dlp. */
+	public void captions(CaptionSource source) {
+		this.captions = source;
 	}
 
 	/** The server's own lyrics store: login codes and filing songs for editing. */
@@ -204,6 +224,16 @@ public final class LyricsService {
 
 			Files.createDirectories(directory());
 
+			String captionLrc = youtubeCaptions(track);
+			Lyrics captioned = captionLrc == null ? null : LrcParser.parse(captionLrc);
+
+			if (captioned != null && captioned.wordTimed()) {
+				Files.writeString(lineFile, captionLrc, StandardCharsets.UTF_8);
+				Files.writeString(sourceFile, YOUTUBE, StandardCharsets.UTF_8);
+				Files.deleteIfExists(missFile);
+				return Optional.of(captioned.from(YOUTUBE));
+			}
+
 			// best first: words timed against this very video, words timed against
 			// the song, then lines in the same order
 			String videoLrc = simpMusic(track);
@@ -280,6 +310,39 @@ public final class LyricsService {
 		}
 
 		return Optional.of(lyrics.from(source));
+	}
+
+	/**
+	 * A YouTube video's automatic captions as enhanced LRC, or null when the
+	 * source is off, the track is not a YouTube video, or it has no captions
+	 * timed word by word. Any failure is "none": the next source is asked.
+	 */
+	private String youtubeCaptions(Track track) throws InterruptedException {
+		if (!config.youtubeCaptionsEnabled() || !track.key().startsWith("youtube:")) {
+			return null;
+		}
+
+		try {
+			String url = captions.captionUrl(track);
+
+			if (url == null) {
+				return null;
+			}
+
+			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+				.timeout(Duration.ofSeconds(12))
+				.header("User-Agent", USER_AGENT)
+				.GET()
+				.build();
+			HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+			return response.statusCode() == 200 ? YoutubeCaptions.toLrc(response.body()) : null;
+		} catch (InterruptedException exception) {
+			throw exception;
+		} catch (Exception exception) {
+			logger.debug("Không lấy được phụ đề tự động cho " + track.title() + ": " + exception.getMessage());
+			return null;
+		}
 	}
 
 	/**

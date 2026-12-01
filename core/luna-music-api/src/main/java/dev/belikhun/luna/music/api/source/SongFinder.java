@@ -5,6 +5,7 @@ import dev.belikhun.luna.music.api.model.Track;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +47,29 @@ public final class SongFinder {
 		}
 
 		return Optional.empty();
+	}
+
+	/**
+	 * Titles that name a music video: the video cut usually opens with a scene,
+	 * stops for dialogue or runs past the song, so a search avoids them. Matched
+	 * as whole words of the folded title, so "MVP" or "Video" alone do not count.
+	 */
+	private static final List<String> MUSIC_VIDEO_PHRASES = List.of(
+		"mv", "m v", "music video", "official video", "video official", "video clip", "videoclip",
+		"official clip", "clip official", "teaser", "trailer"
+	);
+
+	/** Whether a title says it is a music video (MV, M/V, Official Music Video, Video Clip...). */
+	public static boolean musicVideo(String title) {
+		String padded = " " + fold(title) + " ";
+
+		for (String phrase : MUSIC_VIDEO_PHRASES) {
+			if (padded.contains(" " + phrase + " ")) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/** Whether every word of a song's title (brackets aside) was asked for. */

@@ -109,6 +109,10 @@ lyrics:
     token: ""
     # Keep signing in and filing songs to admins.
     admins-only: false
+  # YouTube's automatic captions in the video's own language, when they are
+  # timed word by word. Asked right after Luna Lyrics, before SimpMusic.
+  youtube-captions:
+    enabled: true
   # SimpMusic Lyrics: keyed by YouTube video id, so timed against the exact
   # upload, often word by word. Public for personal, non-commercial use; it
   # answers requests that identify as its own app, hence the user agent.

@@ -160,4 +160,38 @@ class LyricsParsingTest {
 		assertTrue(lyrics.beatAt(11100).index() > lyrics.beatAt(10000).index());
 		assertNull(new Lyrics(lyrics.lines(), true).beatAt(0));
 	}
+
+	@Test
+	void youtubeAutoCaptionsBecomeWordTimedLines() {
+		String json3 = """
+			{"events":[
+			{"tStartMs":0,"dDurationMs":284120,"id":1},
+			{"tStartMs":760,"dDurationMs":10999,"wWinId":1,"segs":[{"utf8":"[âm nhạc]"}]},
+			{"tStartMs":8549,"dDurationMs":3210,"wWinId":1,"aAppend":1,"segs":[{"utf8":"\\n"}]},
+			{"tStartMs":8559,"dDurationMs":6681,"wWinId":1,"segs":[{"utf8":"có"},{"utf8":" những","tOffsetMs":281},{"utf8":" nói","tOffsetMs":521}]},
+			{"tStartMs":11759,"dDurationMs":5561,"wWinId":1,"segs":[{"utf8":"với"},{"utf8":" những","tOffsetMs":521}]}
+			]}
+			""";
+		String lrc = YoutubeCaptions.toLrc(json3);
+		assertNotNull(lrc);
+
+		Lyrics lyrics = LrcParser.parse(lrc);
+		assertNotNull(lyrics);
+		assertTrue(lyrics.wordTimed());
+		assertEquals(2, lyrics.lines().size());
+
+		Lyrics.Line first = lyrics.lines().get(0);
+		assertEquals("có những nói", first.text());
+		assertEquals(8559, first.words().get(0).startMillis());
+		assertEquals(8840, first.words().get(1).startMillis());
+		assertEquals(9080, first.words().get(2).startMillis());
+		// rolling captions overlap: the line ends where the next starts, or a held last word stops
+		assertTrue(first.words().get(2).endMillis() <= 11759);
+	}
+
+	@Test
+	void captionsTimedOnlyByLineAreRefused() {
+		assertNull(YoutubeCaptions.toLrc("{\"events\":[{\"tStartMs\":0,\"dDurationMs\":2000,\"segs\":[{\"utf8\":\"hello world\"}]}]}"));
+		assertNull(YoutubeCaptions.toLrc("not json"));
+	}
 }

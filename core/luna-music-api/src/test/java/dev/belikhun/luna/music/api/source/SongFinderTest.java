@@ -18,6 +18,19 @@ class SongFinderTest {
 	Path temp;
 
 	@Test
+	void musicVideoTitlesAreRecognised() {
+		assertTrue(SongFinder.musicVideo("SƠN TÙNG M-TP | CHÚNG TA CỦA TƯƠNG LAI | OFFICIAL MV"));
+		assertTrue(SongFinder.musicVideo("Hoàng Dũng - Nàng Thơ (M/V)"));
+		assertTrue(SongFinder.musicVideo("Shawn Mendes - Treat You Better (Official Music Video)"));
+		assertTrue(SongFinder.musicVideo("Mỹ Tâm - Đâu Chỉ Riêng Em | Official Video Clip"));
+		assertTrue(SongFinder.musicVideo("ROSÉ - APT. (Teaser)"));
+		assertFalse(SongFinder.musicVideo("Shawn Mendes - Treat You Better (Lyric Video)"));
+		assertFalse(SongFinder.musicVideo("Hạt Mưa Vương Vấn (Minh Phùng Remix) - DungHoangPham"));
+		assertFalse(SongFinder.musicVideo("MVP highlights"));
+		assertFalse(SongFinder.musicVideo("Official Audio"));
+	}
+
+	@Test
 	void aSongIsTakenOnlyWhenItsWholeTitleWasAskedFor() {
 		assertTrue(SongFinder.titleFits("Treat You Better", "shawn mendes treat you better"));
 		assertTrue(SongFinder.titleFits("Thêm Bao Nhiêu Lâu", "dat g them bao nhieu lau"));
