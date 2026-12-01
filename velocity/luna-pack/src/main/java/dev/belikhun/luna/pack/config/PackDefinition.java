@@ -1,6 +1,7 @@
 package dev.belikhun.luna.pack.config;
 
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 
@@ -15,6 +16,29 @@ public record PackDefinition(
 ) {
 	public String normalizedName() {
 		return name.toLowerCase(Locale.ROOT);
+	}
+
+	/** The pack's id as backends know it: a slug of its name, "Luna Lyrics FX" → "luna-lyrics-fx". */
+	public String id() {
+		return slug(name);
+	}
+
+	/**
+	 * Lowercase, accents dropped, every run of anything else turned into one
+	 * dash: "Giáng Sinh (1.20.1)" → "giang-sinh-1-20-1". Backends apply the same
+	 * rule to the names they are configured with, so either spelling matches.
+	 */
+	public static String slug(String text) {
+		if (text == null) {
+			return "";
+		}
+
+		String plain = Normalizer.normalize(text.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
+			.replaceAll("\\p{M}+", "");
+
+		return plain.toLowerCase(Locale.ROOT)
+			.replaceAll("[^a-z0-9]+", "-")
+			.replaceAll("^-+|-+$", "");
 	}
 
 	public boolean matchesServer(String serverName) {

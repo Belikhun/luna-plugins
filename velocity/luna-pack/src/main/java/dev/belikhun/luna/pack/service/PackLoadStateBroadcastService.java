@@ -5,6 +5,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.core.api.messaging.PluginMessageBus;
+import dev.belikhun.luna.pack.config.PackDefinition;
 import dev.belikhun.luna.pack.messaging.PackLoadStateChannel;
 import dev.belikhun.luna.pack.messaging.PackLoadStateMessage;
 import dev.belikhun.luna.pack.messaging.PackLoadedChannel;
@@ -58,11 +59,12 @@ public final class PackLoadStateBroadcastService {
 
 		for (String name : session.loadedByName().keySet()) {
 			if (!mergedPending && !pending.contains(name)) {
-				loaded.add(name);
+				// the session keys packs by lowercased name; the slug of that is the pack's id
+				loaded.add(PackDefinition.slug(name));
 			}
 		}
 
-		messagingBus.send(target, PackLoadedChannel.CHANNEL, writer -> {
+		boolean sent = messagingBus.send(target, PackLoadedChannel.CHANNEL, writer -> {
 			writer.writeUuid(player.getUniqueId());
 			writer.writeInt(loaded.size());
 
@@ -70,6 +72,8 @@ public final class PackLoadStateBroadcastService {
 				writer.writeUtf(name);
 			}
 		});
+		logger.audit("pack_loaded -> " + target.getServerInfo().getName() + " cho " + player.getUsername() + ": " + loaded
+			+ (mergedPending ? " (pack gộp đang tải)" : "") + (sent ? "" : " [KHÔNG GỬI ĐƯỢC]"));
 	}
 
 	public void broadcastStarted(Player player) {

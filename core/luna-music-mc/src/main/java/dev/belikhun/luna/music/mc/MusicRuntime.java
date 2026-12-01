@@ -322,6 +322,7 @@ public final class MusicRuntime implements AutoCloseable {
 
 	/** Hear luna-pack's reports of who loaded which pack; null leaves every player on plain lyrics. */
 	public void attachPackReports(PluginMessageBus<ServerPlayer, ServerPlayer> bus) {
+		packHolders.log(line -> logger.info("[LyricsFx] " + line));
 		packHolders.attach(bus);
 	}
 

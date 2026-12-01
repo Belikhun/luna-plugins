@@ -6,7 +6,11 @@ import dev.belikhun.luna.core.api.messaging.PluginMessageDispatchResult;
 import dev.belikhun.luna.core.api.messaging.PluginMessageReader;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,9 +28,16 @@ final class PackHolders {
 	private final Set<UUID> holders = ConcurrentHashMap.newKeySet();
 	private volatile String pack;
 	private PluginMessageBus<ServerPlayer, ServerPlayer> bus;
+	private volatile Consumer<String> log = ignored -> {
+	};
 
 	PackHolders(String pack) {
 		this.pack = normalize(pack);
+	}
+
+	/** Where a line goes each time a report changes what a player is shown. */
+	void log(Consumer<String> sink) {
+		log = sink;
 	}
 
 	/** The pack's name as luna-pack lists it; blank turns the effects off for everybody. */
@@ -41,7 +52,12 @@ final class PackHolders {
 	}
 
 	void attach(PluginMessageBus<ServerPlayer, ServerPlayer> messagingBus) {
-		if (messagingBus == null || bus != null) {
+		if (messagingBus == null) {
+			log.accept("Không có plugin messaging bus: hiệu ứng lời bài hát tắt cho mọi người.");
+			return;
+		}
+
+		if (bus != null) {
 			return;
 		}
 
@@ -54,6 +70,7 @@ final class PackHolders {
 			update(context.payload());
 			return PluginMessageDispatchResult.HANDLED;
 		});
+		log.accept("Đang nghe " + CHANNEL.value() + " để biết ai đã tải pack " + pack + ".");
 	}
 
 	void detach() {
@@ -79,9 +96,11 @@ final class PackHolders {
 			UUID player = reader.readUuid();
 			int count = reader.readInt();
 			boolean loaded = false;
+			List<String> names = new ArrayList<>();
 
 			for (int index = 0; index < count; index++) {
 				String name = normalize(reader.readUtf());
+				names.add(name);
 
 				if (!pack.isEmpty() && name.equals(pack)) {
 					loaded = true;
@@ -93,12 +112,28 @@ final class PackHolders {
 			} else {
 				holders.remove(player);
 			}
+
+			log.accept("Báo cáo pack cho " + player + ": " + names + ", hiệu ứng lời bài hát " + (loaded ? "bật" : "tắt") + ".");
 		} catch (RuntimeException exception) {
-			// a frame from a newer proxy build: leave what we knew
+			log.accept("Không đọc được báo cáo pack từ proxy: " + exception);
 		}
 	}
 
+	/**
+	 * A pack id as luna-pack makes it (PackDefinition.slug): lowercase, accents
+	 * dropped, every other run of characters one dash. The proxy reports ids
+	 * already; the configured name goes through it so "Luna Lyrics FX" works too.
+	 */
 	private static String normalize(String name) {
-		return name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+		if (name == null) {
+			return "";
+		}
+
+		String plain = Normalizer.normalize(name.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
+			.replaceAll("\\p{M}+", "");
+
+		return plain.toLowerCase(Locale.ROOT)
+			.replaceAll("[^a-z0-9]+", "-")
+			.replaceAll("^-+|-+$", "");
 	}
 }

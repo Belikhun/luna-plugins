@@ -403,6 +403,7 @@ final class LyricsStage {
 
 		List<Floating> lines = floating.computeIfAbsent(listener, ignored -> new ArrayList<>());
 		boolean fx = runtime.lyricEffects(listener);
+		runtime.logger().info("[LyricsFx] dòng \"" + line.text() + "\" cho " + player.getGameProfile().getName() + ": hiệu ứng=" + fx);
 
 		if (lines.size() >= MAX_LINES) {
 			Floating oldest = lines.get(0);
