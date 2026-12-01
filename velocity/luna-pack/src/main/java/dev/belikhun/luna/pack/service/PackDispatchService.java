@@ -204,8 +204,14 @@ public final class PackDispatchService {
 		}
 
 		ResolvedPack held = session.legacyPack();
-		if (!force && held != null && held.sha1().equalsIgnoreCase(target.sha1())
+		if (held != null && held.sha1().equalsIgnoreCase(target.sha1())
 			&& session.loadedByName().keySet().equals(names)) {
+			if (force) {
+				// Velocity refuses to re-offer a hash a pre-1.20.3 client already holds, and
+				// clearResourcePacks() is a no-op for those clients, so there is nothing to resend.
+				player.sendRichMessage("<gray>ℹ Resource pack của bạn đã là bản mới nhất. Bấm <white>F3 + T</white> để tải lại.</gray>");
+				logger.audit("Bỏ qua forceload cho " + player.getUsername() + ": client cũ đã giữ đúng pack gộp " + target.definition().name() + ".");
+			}
 			return;
 		}
 
@@ -222,7 +228,15 @@ public final class PackDispatchService {
 			.setHash(hexToBytes(target.sha1()))
 			.build();
 
-		player.sendResourcePackOffer(info);
+		try {
+			player.sendResourcePackOffer(info);
+		} catch (IllegalStateException alreadyApplied) {
+			logger.audit("Bỏ qua gửi pack cho " + player.getUsername() + ": Velocity báo client đã áp dụng pack này (" + alreadyApplied.getMessage() + ").");
+			if (broadcastService != null) {
+				broadcastService.broadcastCompleted(player);
+			}
+			return;
+		}
 		session.pendingByPackId().clear();
 		session.loadedByName().clear();
 		for (String name : names) {
