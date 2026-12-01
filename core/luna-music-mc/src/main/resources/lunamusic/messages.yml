@@ -26,6 +26,7 @@ help-more:
   - "<yellow>/music favorites</yellow> <gray>xem và phát lại bài yêu thích</gray>"
   - "<yellow>/music history</yellow> <gray>các bài bạn đã nghe, nhấp để phát lại</gray>"
   - "<yellow>/music autoplay</yellow> <gray>bật hoặc tắt tự phát bài gợi ý khi hết hàng chờ</gray>"
+  - "<yellow>/music lyrics fov <số></yellow> <gray>cho biết góc nhìn (FOV) của bạn để lời bài hát nằm gọn trong màn hình</gray>"
 # the lyrics store; shown when it is set up
 help-lyrics:
   - "<yellow>/music lyrics resync</yellow> <gray>gửi bài đang phát lên Luna Lyrics để chỉnh lời, nhịp và đoạn cao trào</gray>"
@@ -140,6 +141,10 @@ lyrics:
   off: "<gray>Đã tắt lời bài hát và hiệu ứng.</gray> <click:run_command:'/music lyrics on'><yellow><u>[BẬT LẠI]</u></yellow></click>"
   offset: "<gray>Đã lệch lời bài hát <white>{seconds}</white> giây.</gray>"
   none: "<yellow>Bài đang phát không có lời.</yellow>"
+  # /music lyrics fov: the field of view lines are placed for
+  fov: "<gray>Lời bài hát sẽ được xếp theo góc nhìn (FOV) <white>{fov}</white>.</gray>"
+  fov-auto: "<gray>Lời bài hát sẽ được xếp theo góc nhìn mặc định (<white>{fov}</white>).</gray>"
+  fov-current: "<gray>Góc nhìn (FOV) đang dùng để xếp lời bài hát: <white>{fov}</white>. Đặt bằng số trong Cài đặt video của bạn:</gray> <yellow>/music lyrics fov <{min}-{max}></yellow> <gray>hoặc</gray> <click:run_command:'/music lyrics fov auto'><yellow><u>[MẶC ĐỊNH]</u></yellow></click>"
   # the lyrics store (Luna Lyrics): /music auth and /music lyrics resync
   store-off: "<yellow>Máy chủ chưa kết nối với Luna Lyrics.</yellow>"
   store-failed: "<red>Không liên lạc được với Luna Lyrics. Thử lại sau nhé.</red>"

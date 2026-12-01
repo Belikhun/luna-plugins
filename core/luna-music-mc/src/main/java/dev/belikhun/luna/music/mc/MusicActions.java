@@ -1,5 +1,6 @@
 package dev.belikhun.luna.music.mc;
 
+import dev.belikhun.luna.music.api.lyrics.LyricView;
 import dev.belikhun.luna.music.api.model.LikeResult;
 import dev.belikhun.luna.music.api.model.RemoveResult;
 import dev.belikhun.luna.music.api.model.RequestResult;
@@ -365,6 +366,38 @@ public final class MusicActions {
 			boolean ok = error == null && Boolean.TRUE.equals(done);
 			runtime.send(source, messages().chat(ok ? "lyrics.offset" : "lyrics.none", MusicMessages.Args.of("seconds", seconds)));
 		});
+	}
+
+	/**
+	 * Tell the in-world lyrics what the player's field of view is, since their
+	 * client never does; lines are then kept inside it.
+	 *
+	 * @param degrees the game's FOV setting; 0 to go back to the server's default, null to only say what is in use
+	 */
+	public void lyricsFov(CommandSourceStack source, Integer degrees) {
+		ServerPlayer player = source.getPlayer();
+
+		if (player == null) {
+			source.sendSystemMessage(messages().chat("players-only", null));
+			return;
+		}
+
+		int assumed = runtime.stageSettings().fov();
+
+		if (degrees == null) {
+			int own = runtime.engine().lyricsFov(player.getUUID());
+			MusicMessages.Args args = MusicMessages.Args.of("fov", own > 0 ? own : assumed)
+				.text("min", LyricView.MIN_FOV)
+				.text("max", LyricView.MAX_FOV);
+			source.sendSystemMessage(messages().chat("lyrics.fov-current", args));
+			return;
+		}
+
+		runtime.engine().setLyricsFov(player.getUUID(), degrees);
+		source.sendSystemMessage(messages().chat(
+			degrees > 0 ? "lyrics.fov" : "lyrics.fov-auto",
+			MusicMessages.Args.of("fov", degrees > 0 ? degrees : assumed)
+		));
 	}
 
 	// ----- the lyrics store -----

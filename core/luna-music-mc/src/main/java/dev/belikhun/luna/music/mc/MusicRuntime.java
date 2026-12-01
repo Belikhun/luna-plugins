@@ -5,6 +5,7 @@ import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.core.api.messaging.PluginMessageBus;
 import dev.belikhun.luna.core.api.profile.PermissionService;
 import dev.belikhun.luna.core.mc.ui.ChatPrompts;
+import dev.belikhun.luna.music.api.lyrics.LyricView;
 import dev.belikhun.luna.music.api.MusicConfig;
 import dev.belikhun.luna.music.api.MusicEngine;
 import dev.belikhun.luna.music.api.model.Requester;
@@ -52,7 +53,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private final LyricsStage stage;
 	private volatile boolean stageFailed;
 	private final PackHolders packHolders = new PackHolders("");
-	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 120, 6.5f, 1.5f, 110, true);
+	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 120, 6.5f, 1.5f, 110, true, LyricView.DEFAULT_FOV);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
 	private volatile int titleWidth = 32;
@@ -115,7 +116,8 @@ public final class MusicRuntime implements AutoCloseable {
 			(float) Math.max(3, Math.min(16, file.getDouble("lyrics.distance", 6.5))),
 			(float) Math.max(0.4, Math.min(4, file.getDouble("lyrics.scale", 1.5))),
 			Math.max(60, file.getInt("lyrics.line-width", 110)),
-			file.getBoolean("lyrics.glow", true)
+			file.getBoolean("lyrics.glow", true),
+			Math.max(LyricView.MIN_FOV, Math.min(LyricView.MAX_FOV, file.getInt("lyrics.fov", LyricView.DEFAULT_FOV)))
 		);
 		return MusicConfig.from(file, gameDirectory, configDirectory);
 	}

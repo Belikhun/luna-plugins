@@ -139,6 +139,10 @@ lyrics:
   distance: 6.5
   scale: 1.5
   line-width: 110
+  # The field of view lines are placed for, as the game's FOV slider counts it. A client never
+  # reports its own, so this is assumed for everybody who has not given theirs with
+  # /music lyrics fov. Lines stay clear of the crosshair and inside this view.
+  fov: 70
   # A faint tinted copy behind each line, for a soft glow.
   glow: true
 

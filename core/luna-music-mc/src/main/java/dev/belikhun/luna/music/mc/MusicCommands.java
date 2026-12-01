@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import dev.belikhun.luna.music.api.lyrics.LyricView;
 import dev.belikhun.luna.music.api.source.LocalLibrary;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -103,6 +104,15 @@ public final class MusicCommands {
 						.executes(context -> run(context, rt -> rt.actions().lyricsOffset(
 							context.getSource(),
 							DoubleArgumentType.getDouble(context, "seconds")
+						)))))
+				.then(Commands.literal("fov")
+					.executes(context -> run(context, rt -> rt.actions().lyricsFov(context.getSource(), null)))
+					.then(Commands.literal("auto")
+						.executes(context -> run(context, rt -> rt.actions().lyricsFov(context.getSource(), 0))))
+					.then(Commands.argument("degrees", IntegerArgumentType.integer(LyricView.MIN_FOV, LyricView.MAX_FOV))
+						.executes(context -> run(context, rt -> rt.actions().lyricsFov(
+							context.getSource(),
+							IntegerArgumentType.getInteger(context, "degrees")
 						))))))
 			.then(Commands.literal("auth")
 				.executes(context -> run(context, rt -> rt.actions().lyricsAuth(context.getSource()))))

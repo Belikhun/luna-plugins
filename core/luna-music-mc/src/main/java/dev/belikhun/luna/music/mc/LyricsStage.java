@@ -1,7 +1,10 @@
 package dev.belikhun.luna.music.mc;
 
 import dev.belikhun.luna.core.api.string.MiniText;
+import dev.belikhun.luna.music.api.lyrics.LyricPlacement;
+import dev.belikhun.luna.music.api.lyrics.LyricView;
 import dev.belikhun.luna.music.api.lyrics.Lyrics;
+import dev.belikhun.luna.music.api.lyrics.ReaderMotion;
 import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
 import dev.belikhun.luna.music.mc.compat.LyricDisplay;
@@ -37,12 +40,24 @@ import java.util.UUID;
  * across your view and walking past shows it from the side. Nothing moves a
  * line after that but its own slow fall.
  *
- * Where it is hung is the prediction. Each player's momentum is tracked (a
- * smoothed velocity, discounted when their path is erratic). Somebody
- * standing gets lines to either side of where they look; somebody travelling
- * gets them to either side of where they are going, around the place they
- * will have reached when the line is half sung, so they move towards it and
- * past it instead of leaving it behind. A line never sinks below the ground
+ * Where it is hung is the prediction, and it is made for the line's whole
+ * life. A line is placed in its reader's view ({@link LyricView}): to one
+ * side of where they are looking, up or down with their look, clear of the
+ * crosshair and inside the screen. The screen is a reckoning, since a client
+ * never reports its field of view: the FOV from config.yml or the one the
+ * player gave (/music lyrics fov), wider while they sprint or fly, in a 16:9
+ * window. Somebody standing gets exactly that, at the usual distance.
+ *
+ * Somebody moving is taken to keep going as they are ({@link ReaderMotion}: a
+ * smoothed velocity, discounted when their path is erratic, and the bend
+ * they are rounding when it is a steady one) and looking as they are, and
+ * the place is searched for ({@link LyricPlacement}): the nearest one that
+ * stays in that view from every point of the path they will cover while the
+ * line is up. Running the way they look, that is far up the road and near
+ * the middle, so the line is beside them as it ends instead of behind them;
+ * running across their look, it is on the side they are coming from. When
+ * no place lasts (a long line, an elytra) the one that lasts longest is
+ * taken. A far line is drawn larger. A line never sinks below the ground
  * under it or below its reader's knees.
  *
  * Particles follow the beat: a small burst to either side on each one, and a
@@ -63,8 +78,9 @@ final class LyricsStage {
 	 *                         heard (its output buffer, the reorder hold, the sound device). The
 	 *                         text travels to the client as fast as the voice does, so the network
 	 *                         cancels out and this is all the lyrics have to wait for
+	 * @param fov the vertical field of view assumed for a player who has not given theirs
 	 */
-	record Settings(boolean lyrics, boolean particles, long leadMillis, long voiceDelayMillis, float distance, float scale, int lineWidth, boolean glow) {
+	record Settings(boolean lyrics, boolean particles, long leadMillis, long voiceDelayMillis, float distance, float scale, int lineWidth, boolean glow, int fov) {
 	}
 
 	/** Where a session's listeners are in the song: what was sent, less what the client still holds. */
@@ -81,20 +97,22 @@ final class LyricsStage {
 	/** A line lingers this long after its last word. */
 	private static final int LINGER_TICKS = 22;
 
-	/** How far ahead, at most, a moving player's position is reckoned when a line is placed. */
-	private static final int MAX_LEAD_TICKS = 40;
+	/** How far ahead, at most, a moving player's path is reckoned when a line is placed: ten seconds. */
+	private static final int MAX_SIGHT_TICKS = 200;
 
-	/** No lead longer than this, however fast they go, in blocks. */
-	private static final double MAX_LEAD_BLOCKS = 45;
+	/** How far a look down and a look up are followed when a line is placed, in degrees. */
+	private static final float MAX_LOOK_DOWN = 30f;
+	private static final float MAX_LOOK_UP = 50f;
 
-	/** At this speed (blocks a tick, a brisk walk) lines are arranged wholly around the way of travel, not the look. */
-	private static final double HEADING_SPEED = 0.18;
+	/** Blocks to a font pixel at scale 1, and the pixels one row of text takes. */
+	private static final double PIXEL = 0.025;
+	private static final int ROW_PIXELS = 10;
 
 	/** A line starts this far above its place and ends this far below it. */
 	private static final float FALL_BLOCKS = 0.45f;
 
 	/** A line hung far ahead of a fast traveller is drawn larger, up to this many times. */
-	private static final float MAX_GROWTH = 2.5f;
+	private static final float MAX_GROWTH = 4f;
 
 	/** How many blocks down the ground is looked for under a line. */
 	private static final int GROUND_SCAN = 8;
@@ -114,7 +132,7 @@ final class LyricsStage {
 	/** More lines than this at once and the oldest is hurried out. */
 	private static final int MAX_LINES = 4;
 
-	/** Where successive lines go: side (-1 left, 1 right) and degrees above the look direction. */
+	/** Where successive lines go: side (-1 left, 1 right) and degrees above the look direction in a default view. */
 	private static final float[][] SLOTS = {
 		{-1f, 13f},
 		{1f, 15f},
@@ -132,53 +150,6 @@ final class LyricsStage {
 		/** The last beat of the measured grid that was answered. */
 		private long gridBeat = Long.MIN_VALUE;
 		private boolean kiai;
-	}
-
-	/** How one player has been moving. */
-	private static final class Motion {
-		private static final double SMOOTHING = 0.2;
-
-		private Vec3 last;
-
-		/** Blocks per tick, smoothed over the last second or so. */
-		private Vec3 velocity = Vec3.ZERO;
-
-		/** Distance covered per tick whatever the direction, smoothed the same way. */
-		private double pace;
-
-		private void step(Vec3 now) {
-			Vec3 before = last;
-			last = now;
-
-			if (before == null) {
-				return;
-			}
-
-			Vec3 step = now.subtract(before);
-
-			// a teleport is not a speed
-			if (step.lengthSqr() > 100) {
-				velocity = Vec3.ZERO;
-				pace = 0;
-				return;
-			}
-
-			velocity = velocity.scale(1 - SMOOTHING).add(step.scale(SMOOTHING));
-			pace = pace * (1 - SMOOTHING) + step.length() * SMOOTHING;
-		}
-
-		/**
-		 * The velocity worth extrapolating: the smoothed one, discounted by how
-		 * much of the player's recent motion went one way. Running straight keeps
-		 * all of it; pacing about or circling on the spot keeps almost none.
-		 */
-		private Vec3 momentum() {
-			if (pace < 0.02) {
-				return Vec3.ZERO;
-			}
-
-			return velocity.scale(Math.min(1, velocity.length() / pace));
-		}
 	}
 
 	/** One line in the air for one player. */
@@ -263,7 +234,7 @@ final class LyricsStage {
 	private final Random random = new Random();
 	private final Map<SessionKey, Cursor> cursors = new HashMap<>();
 	private final Map<UUID, List<Floating>> floating = new HashMap<>();
-	private final Map<UUID, Motion> motions = new HashMap<>();
+	private final Map<UUID, ReaderMotion> motions = new HashMap<>();
 	private final Map<UUID, Integer> slots = new HashMap<>();
 
 	/** Ticks of hearts each player still has coming, after somebody liked the song. */
@@ -346,7 +317,7 @@ final class LyricsStage {
 
 	private void trackMovement() {
 		for (ServerPlayer player : runtime.server().getPlayerList().getPlayers()) {
-			motions.computeIfAbsent(player.getUUID(), ignored -> new Motion()).step(player.position());
+			motions.computeIfAbsent(player.getUUID(), ignored -> new ReaderMotion()).step(player.getX(), player.getY(), player.getZ());
 		}
 	}
 
@@ -421,54 +392,56 @@ final class LyricsStage {
 
 		int slotIndex = slots.merge(listener, 1, Integer::sum) % SLOTS.length;
 		float side = SLOTS[slotIndex][0];
-		float yawOffset = side * (27f + random.nextFloat() * 11f);
-		float pitchOffset = SLOTS[slotIndex][1] + (random.nextFloat() * 4f - 2f);
-
-		Vec3 momentum = momentumOf(listener);
+		float slotRise = SLOTS[slotIndex][1] + (random.nextFloat() * 4f - 2f);
 		int life = Math.max(MIN_LIFE_TICKS, Math.min(MAX_LIFE_TICKS, (int) ((line.endMillis() - line.startMillis()) / 50) + LINGER_TICKS + FADE_IN_TICKS));
+		int sight = Math.min(life, MAX_SIGHT_TICKS);
 
-		// hung around where they will be when the line is half sung, by today's reckoning
-		int leadTicks = Math.min(MAX_LEAD_TICKS, life / 2);
-		Vec3 lead = lead(momentum, leadTicks);
+		// on foot a jump or a fall is not somewhere they are going
+		ReaderMotion motion = motions.get(listener);
+		boolean aloft = player.getAbilities().flying || player.isFallFlying() || player.isInWater();
+		Vec3 travel = motion == null
+			? Vec3.ZERO
+			: new Vec3(motion.momentumX(), aloft ? motion.momentumY() : 0, motion.momentumZ());
+		float look = Math.max(-MAX_LOOK_DOWN, Math.min(MAX_LOOK_UP, -player.getXRot()));
+		LyricPlacement.Reader walker = new LyricPlacement.Reader(player.getYRot(), look, travel.x, travel.y, travel.z, motion == null ? 0 : motion.turn());
 
-		// the faster they go, the more the lines are laid out around the way they
-		// are going instead of the way they are looking: someone running north
-		// while glancing east still meets their lines up the road
-		double speed = Math.sqrt(momentum.x * momentum.x + momentum.z * momentum.z);
-		float travelling = (float) Math.min(1.0, speed / HEADING_SPEED);
-		float heading = speed < 1.0e-4
-			? player.getYRot()
-			: (float) Math.toDegrees(Math.atan2(-momentum.x, momentum.z));
-		float forward = player.getYRot() + travelling * wrapDegrees(heading - player.getYRot());
+		// how much of the view the line takes up at the usual distance
+		float nominal = settings.scale() * (kiai ? KIAI_SCALE : 1f);
+		int inked = Math.max(1, FontWidths.drawnWidth(line.text()));
+		int rows = 1 + inked / settings.lineWidth();
+		LyricPlacement.Text size = new LyricPlacement.Text(
+			Math.min(inked, settings.lineWidth()) * PIXEL * nominal / 2,
+			rows * ROW_PIXELS * PIXEL * nominal
+		);
 
-		// a little further out for someone travelling, so a line is not run straight through
-		float distance = settings.distance() + (float) Math.min(6, momentum.length() * 8);
-		float yaw = forward + yawOffset;
+		int fov = runtime.engine().lyricsFov(listener);
+		LyricView.Cone cone = LyricView.cone(fov > 0 ? fov : settings.fov(), player.isSprinting(), player.getAbilities().flying);
 
-		// only half of a downward (or upward) look is followed, and less still on
-		// the move: someone watching their feet gets their lines up at eye level
-		float elevation = Math.max(-10f, Math.min(45f, -player.getXRot() * 0.5f * (1f - travelling) + pitchOffset));
+		// the knee rule, as the search can know it: the ground is looked up after
+		double kneesBelowEye = -player.getEyeHeight() + 0.6 + 0.35 + 0.3 * nominal + FALL_BLOCKS;
+		LyricPlacement.Spot spot = LyricPlacement.choose(cone, walker, size, side, slotRise, random.nextFloat(), settings.distance(), MAX_GROWTH, kneesBelowEye, sight);
+
 		Vec3 eye = player.getEyePosition();
-		Vec3 reference = eye.add(lead);
-		Vec3 anchor = reference.add(direction(yaw, elevation).scale(distance));
-		Vec3 outwards = direction(forward + side * 90f, 0f);
+		Vec3 anchor = eye.add(spot.x(), spot.y(), spot.z());
+		Vec3 outwards = direction(player.getYRot() + side * 90f, 0f);
 
-		// drawn larger when it is hung far up the road, so it reads from here too
-		float growth = (float) Math.max(1.0, Math.min(MAX_GROWTH, anchor.distanceTo(eye) / distance));
 		// kept without the kiai size: a line can enter or leave kiai while it is sung, and frame() applies it
-		float scale = settings.scale() * growth;
+		float scale = settings.scale() * (float) (spot.growth() * spot.shrink());
 		float drawn = scale * (kiai ? KIAI_SCALE : 1f);
 
-		// its lower edge stays clear of the ground under it, and of its reader's knees
-		// (the knees they will have there: the reference is an eye position)
-		double knees = reference.y - player.getEyeHeight() + 0.6;
+		// where its reader will be when it is half sung, by the straight reckoning
+		Vec3 reference = eye.add(travel.scale(sight / 2.0));
+
+		// its lower edge stays clear of the ground under it, and of its reader's knees,
+		// now and wherever they will have climbed to
+		double knees = eye.y + Math.max(0, travel.y * sight) - player.getEyeHeight() + 0.6;
 		double lowest = Math.max(groundUnder(player, anchor), knees) + 0.35 + 0.3 * drawn;
 
 		if (anchor.y - FALL_BLOCKS < lowest) {
 			anchor = new Vec3(anchor.x, lowest + FALL_BLOCKS, anchor.z);
 		}
 
-		// turned towards where its reader will stand; it does not follow the camera after that
+		// turned towards where its reader will be at the middle of its life; it does not follow the camera after that
 		Vec3 reader = reference.subtract(anchor);
 		double flat = Math.sqrt(reader.x * reader.x + reader.z * reader.z);
 		float facingYaw = (float) Math.toDegrees(Math.atan2(-reader.x, reader.z));
@@ -603,22 +576,6 @@ final class LyricsStage {
 				players.remove();
 			}
 		}
-	}
-
-	/** How far a momentum carries somebody in a number of ticks, within reason. */
-	private static Vec3 lead(Vec3 momentum, int ticks) {
-		Vec3 lead = momentum.scale(ticks);
-
-		if (lead.length() > MAX_LEAD_BLOCKS) {
-			return lead.normalize().scale(MAX_LEAD_BLOCKS);
-		}
-
-		return lead;
-	}
-
-	private Vec3 momentumOf(UUID player) {
-		Motion motion = motions.get(player);
-		return motion == null ? Vec3.ZERO : motion.momentum();
 	}
 
 	/**

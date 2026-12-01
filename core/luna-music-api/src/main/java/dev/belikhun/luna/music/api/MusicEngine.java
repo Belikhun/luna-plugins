@@ -29,6 +29,7 @@ import dev.belikhun.luna.music.api.source.YtDlp;
 import dev.belikhun.luna.music.api.store.PlayerTracks;
 import dev.belikhun.luna.music.api.store.ListenerPrefs;
 import dev.belikhun.luna.music.api.store.RequestLog;
+import dev.belikhun.luna.music.api.store.ViewPrefs;
 import dev.belikhun.luna.music.api.voice.SessionChannel;
 import dev.belikhun.luna.music.api.voice.VoiceStatus;
 
@@ -85,6 +86,7 @@ public final class MusicEngine implements AutoCloseable {
 	private final AtomicLong tokens = new AtomicLong();
 	private final ListenerPrefs prefs;
 	private final ListenerPrefs lyricsPrefs;
+	private final ViewPrefs viewPrefs;
 	private final LyricsService lyrics;
 	private final RequestLog history;
 	private final PlayerTracks favorites;
@@ -110,6 +112,7 @@ public final class MusicEngine implements AutoCloseable {
 		this.work = Executors.newFixedThreadPool(3, threads("luna-music-work"));
 		this.prefs = new ListenerPrefs(dataDirectory.resolve("listeners.json"), config.listeningByDefault());
 		this.lyricsPrefs = new ListenerPrefs(dataDirectory.resolve("lyrics.json"), config.lyricsByDefault());
+		this.viewPrefs = new ViewPrefs(dataDirectory.resolve("view.json"));
 		this.lyrics = new LyricsService(logger, config, work);
 		this.lyrics.captions(track -> ytDlp.autoCaptionUrl(track.url()));
 		this.history = new RequestLog(dataDirectory.resolve("history.ndjson"));
@@ -265,6 +268,19 @@ public final class MusicEngine implements AutoCloseable {
 	/** @return whether it changed */
 	public boolean setLyricsVisible(UUID player, boolean visible) {
 		return lyricsPrefs.setListening(player, visible);
+	}
+
+	/** The field of view a player said their game is set to, in degrees; 0 when they never did. */
+	public int lyricsFov(UUID player) {
+		return viewPrefs.fov(player);
+	}
+
+	/**
+	 * @param degrees the player's FOV; 0 forgets it
+	 * @return whether it changed
+	 */
+	public boolean setLyricsFov(UUID player, int degrees) {
+		return viewPrefs.setFov(player, degrees);
 	}
 
 	/**
