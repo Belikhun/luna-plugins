@@ -26,7 +26,7 @@ public final class LuckPermsService implements PermissionService {
 		}
 
 		return getUser(uniqueId)
-			.map(user -> user.getCachedData().getPermissionData().checkPermission(permission).asBoolean())
+			.map(user -> checkPermission(user, permission).asBoolean())
 			.orElse(false);
 	}
 
@@ -37,7 +37,7 @@ public final class LuckPermsService implements PermissionService {
 		}
 
 		return getUser(username)
-			.map(user -> user.getCachedData().getPermissionData().checkPermission(permission).asBoolean())
+			.map(user -> checkPermission(user, permission).asBoolean())
 			.orElse(false);
 	}
 
@@ -48,9 +48,27 @@ public final class LuckPermsService implements PermissionService {
 		}
 
 		return getUser(uniqueId)
-			.map(user -> user.getCachedData().getPermissionData().checkPermission(permission))
+			.map(user -> checkPermission(user, permission))
 			.map(state -> state == Tristate.UNDEFINED ? fallback : state.asBoolean())
 			.orElse(fallback);
+	}
+
+	private Tristate checkPermission(User user, String permission) {
+		try {
+			return user.getCachedData().getPermissionData().checkPermission(permission);
+		} catch (RuntimeException contextUnavailable) {
+			// LuckPerms Forge throws "Capability missing" while a player entity is being
+			// replaced (respawn, dimension change): fall back to the static contexts.
+			try {
+				return luckPerms()
+					.map(api -> user.getCachedData()
+						.getPermissionData(api.getContextManager().getStaticQueryOptions())
+						.checkPermission(permission))
+					.orElse(Tristate.UNDEFINED);
+			} catch (RuntimeException ignored) {
+				return Tristate.UNDEFINED;
+			}
+		}
 	}
 
 	public Optional<User> getUser(UUID uniqueId) {
