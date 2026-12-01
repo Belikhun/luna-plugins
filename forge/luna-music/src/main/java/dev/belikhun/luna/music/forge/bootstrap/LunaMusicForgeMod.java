@@ -1,6 +1,7 @@
 package dev.belikhun.luna.music.forge.bootstrap;
 
 import dev.belikhun.luna.core.api.dependency.DependencyManager;
+import dev.belikhun.luna.core.api.messaging.PluginMessageBus;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.core.api.profile.PermissionService;
 import dev.belikhun.luna.core.mc.LunaCore;
@@ -59,10 +60,17 @@ public final class LunaMusicForgeMod {
 
 		try {
 			runtime = MusicRuntime.start(event.getServer(), logger, configDirectory, gameDirectory, permissions, prompts);
+			runtime.attachPackReports(packReports(dependencies));
 			logger.success("LunaMusic đã sẵn sàng.");
 		} catch (RuntimeException exception) {
 			logger.error("Không khởi động được LunaMusic.", exception);
 		}
+	}
+
+	/** The proxy messaging bus luna-core runs, through which luna-pack says who loaded the lyrics pack. */
+	@SuppressWarnings("unchecked")
+	static PluginMessageBus<ServerPlayer, ServerPlayer> packReports(DependencyManager dependencies) {
+		return (PluginMessageBus<ServerPlayer, ServerPlayer>) dependencies.resolveOptional(PluginMessageBus.class).orElse(null);
 	}
 
 	@SubscribeEvent

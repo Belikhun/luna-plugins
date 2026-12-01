@@ -1,0 +1,91 @@
+{
+	"font": "luna:lyric_fx",
+	"markers": [
+		{
+			"role": "sung",
+			"kiai": false,
+			"text": "#E6D2FE",
+			"shadowVertex": "#39343F"
+		},
+		{
+			"role": "current",
+			"kiai": false,
+			"text": "#FEFAFE",
+			"shadowVertex": "#3F3E3F"
+		},
+		{
+			"role": "pending",
+			"kiai": false,
+			"text": "#6E5E8E",
+			"shadowVertex": "#1B1723"
+		},
+		{
+			"role": "halo",
+			"kiai": false,
+			"text": "#C286FA",
+			"shadowVertex": "#30213E"
+		},
+		{
+			"role": "pill",
+			"kiai": false,
+			"text": "#9A6EF6",
+			"shadowVertex": "#261B3D"
+		},
+		{
+			"role": "sung",
+			"kiai": true,
+			"text": "#FEE68A",
+			"shadowVertex": "#3F3922"
+		},
+		{
+			"role": "current",
+			"kiai": true,
+			"text": "#FEFAEA",
+			"shadowVertex": "#3F3E3A"
+		},
+		{
+			"role": "pending",
+			"kiai": true,
+			"text": "#8E6E5E",
+			"shadowVertex": "#231B17"
+		},
+		{
+			"role": "halo",
+			"kiai": true,
+			"text": "#FA923E",
+			"shadowVertex": "#3E240F"
+		},
+		{
+			"role": "pill",
+			"kiai": true,
+			"text": "#F6762A",
+			"shadowVertex": "#3D1D0A"
+		}
+	],
+	"advances": {
+		"U+F500": 1,
+		"U+F501": 1,
+		"U+F510": 2,
+		"U+F511": 3,
+		"U+F512": 5,
+		"U+F513": 9,
+		"U+F514": 17,
+		"U+F515": 33,
+		"U+F516": 65,
+		"U+F517": 129,
+		"U+F520": -1,
+		"U+F521": -2,
+		"U+F522": -4,
+		"U+F523": -8,
+		"U+F524": -16,
+		"U+F525": -32,
+		"U+F526": -64,
+		"U+F527": -128,
+		"U+F530": -8,
+		"U+F531": 7
+	},
+	"example": {
+		"W": 23,
+		"pill": "U+F530 U+F500 U+F531 U+F514 U+F520 U+F512 U+F520 U+F511 U+F520 U+F501 U+F524 U+F522 U+F521 U+F520"
+	}
+}

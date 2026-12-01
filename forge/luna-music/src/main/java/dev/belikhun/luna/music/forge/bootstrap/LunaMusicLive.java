@@ -152,6 +152,7 @@ public final class LunaMusicLive {
 		Path configDirectory = FMLPaths.CONFIGDIR.get().resolve(LunaMusicForgeMod.MOD_ID);
 		Path gameDirectory = FMLPaths.GAMEDIR.get();
 		MusicRuntime started = MusicRuntime.start(server, logger, configDirectory, gameDirectory, permissions, prompts);
+		started.attachPackReports(LunaMusicForgeMod.packReports(dependencies));
 		runtime = started;
 
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, event -> {

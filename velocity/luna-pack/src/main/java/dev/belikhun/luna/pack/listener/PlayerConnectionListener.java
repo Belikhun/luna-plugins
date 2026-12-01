@@ -79,5 +79,8 @@ public final class PlayerConnectionListener {
 			player.sendRichMessage("<gray>[DEBUG] Chuyển server <white>" + prevText + "</white> -> <white>" + currentName + "</white>.</gray>");
 		}
 		dispatchService.applyForCurrentServer(player, session, snapshot, previousName);
+
+		// a server switch that needs no new pack sends no COMPLETED, so the backend is told here
+		broadcastService.sendLoadedSoon(player);
 	}
 }

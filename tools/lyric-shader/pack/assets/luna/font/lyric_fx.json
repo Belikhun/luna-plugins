@@ -1,0 +1,100 @@
+{
+	"providers": [
+		{
+			"type": "space",
+			"advances": {
+				"\uf520": -1,
+				"\uf521": -2,
+				"\uf522": -4,
+				"\uf523": -8,
+				"\uf524": -16,
+				"\uf525": -32,
+				"\uf526": -64,
+				"\uf527": -128,
+				"\uf530": -8,
+				"\uf531": 7
+			}
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_caps.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf500\uf501"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_1.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf510"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_2.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf511"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_4.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf512"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_8.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf513"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_16.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf514"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_32.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf515"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_64.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf516"
+			]
+		},
+		{
+			"type": "bitmap",
+			"file": "luna:font/lyric_fx_bar_128.png",
+			"height": 20,
+			"ascent": 13,
+			"chars": [
+				"\uf517"
+			]
+		}
+	]
+}

@@ -2,6 +2,7 @@ package dev.belikhun.luna.music.mc;
 
 import dev.belikhun.luna.core.api.config.YamlConfigFile;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
+import dev.belikhun.luna.core.api.messaging.PluginMessageBus;
 import dev.belikhun.luna.core.api.profile.PermissionService;
 import dev.belikhun.luna.core.mc.ui.ChatPrompts;
 import dev.belikhun.luna.music.api.MusicConfig;
@@ -50,6 +51,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private final MusicActions actions;
 	private final LyricsStage stage;
 	private volatile boolean stageFailed;
+	private final PackHolders packHolders = new PackHolders("");
 	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 120, 6.5f, 1.5f, 110, true);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
@@ -103,6 +105,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private MusicConfig loadConfig() {
 		YamlConfigFile file = YamlConfigFile.load(configDirectory.resolve("config.yml"), MusicRuntime.class, CONFIG_RESOURCE);
 		bossBarEnabled = file.getBoolean("bossbar.enabled", true);
+		packHolders.pack(file.getString("lyrics.effects-pack", "luna-lyrics-fx"));
 		titleWidth = Math.max(8, file.getInt("bossbar.title-width", 32));
 		stageSettings = new LyricsStage.Settings(
 			file.getBoolean("lyrics.enabled", true) && file.getBoolean("lyrics.in-world", true),
@@ -298,6 +301,7 @@ public final class MusicRuntime implements AutoCloseable {
 	public void playerLeft(ServerPlayer player) {
 		engine.playerLeft(player.getUUID());
 		stage.forget(player.getUUID());
+		packHolders.forget(player.getUUID());
 		bossBars.forget(player);
 		menu.forget(player.getUUID());
 
@@ -306,12 +310,22 @@ public final class MusicRuntime implements AutoCloseable {
 		}
 	}
 
-	/** Whether lyrics are drawn in the world at all, by config. */
 	/** The in-world lyrics settings from config.yml. */
 	public LyricsStage.Settings stageSettings() {
 		return stageSettings;
 	}
 
+	/** Whether this player has the lyrics effects pack loaded, so the stage may draw its effects. */
+	public boolean lyricEffects(UUID player) {
+		return packHolders.has(player);
+	}
+
+	/** Hear luna-pack's reports of who loaded which pack; null leaves every player on plain lyrics. */
+	public void attachPackReports(PluginMessageBus<ServerPlayer, ServerPlayer> bus) {
+		packHolders.attach(bus);
+	}
+
+	/** Whether lyrics are drawn in the world at all, by config. */
 	public boolean lyricsShown() {
 		return stageSettings.lyrics() && !stageFailed;
 	}
@@ -377,6 +391,7 @@ public final class MusicRuntime implements AutoCloseable {
 	@Override
 	public void close() {
 		MusicVoiceBridge.detach(engine);
+		packHolders.detach();
 		stage.clear();
 		menu.closeAll();
 		bossBars.close();

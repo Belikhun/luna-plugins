@@ -127,6 +127,10 @@ lyrics:
   # kiai starts and the beat lands this much later than the server sends the audio. Raise it if
   # the lyrics run ahead of the voice, lower it if they lag.
   voice-delay-millis: 120
+  # The luna-pack pack carrying the lyrics shaders and font (tools/lyric-shader). Players the proxy
+  # reports as having it loaded get the animated highlight; everyone else keeps plain coloured lyrics.
+  # Blank turns the effects off for everybody.
+  effects-pack: "luna-lyrics-fx"
   # Blocks from the player, text size, and pixels before a line wraps.
   distance: 6.5
   scale: 1.5

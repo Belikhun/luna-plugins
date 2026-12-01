@@ -226,6 +226,27 @@ final class LyricsStage {
 		}
 	}
 
+	/**
+	 * The luna-lyrics-fx pack's contract (tools/lyric-shader/SPEC.md): its shaders
+	 * restyle text in exactly these colours, and its font draws the glowing pill
+	 * behind the word being sung. Only players the proxy reports as holding the
+	 * pack are sent any of it; a client without the font would draw the pill's
+	 * code points as boxes and wrap the line differently.
+	 */
+	private record FxPalette(String sung, String current, String pending, String halo, String pill) {
+	}
+
+	private static final FxPalette FX = new FxPalette("#E6D2FE", "#FEFAFE", "#6E5E8E", "#C286FA", "#9A6EF6");
+	private static final FxPalette FX_KIAI = new FxPalette("#FEE68A", "#FEFAEA", "#8E6E5E", "#FA923E", "#F6762A");
+	private static final String FX_FONT = "luna:lyric_fx";
+	private static final int PILL_ENTER = 0xF530;
+	private static final int PILL_CAP_LEFT = 0xF500;
+	private static final int PILL_ALIGN = 0xF531;
+	private static final int PILL_CAP_RIGHT = 0xF501;
+	private static final int PILL_BAR = 0xF510;
+	private static final int PILL_BACK = 0xF520;
+	private static final int PILL_BITS = 8;
+
 	private static final java.util.regex.Pattern BOLD = java.util.regex.Pattern.compile("<(?:/?b|/?bold|!b|!bold)(?::[a-z]+)?>", java.util.regex.Pattern.CASE_INSENSITIVE);
 
 	private final MusicRuntime runtime;
@@ -381,6 +402,7 @@ final class LyricsStage {
 		}
 
 		List<Floating> lines = floating.computeIfAbsent(listener, ignored -> new ArrayList<>());
+		boolean fx = runtime.lyricEffects(listener);
 
 		if (lines.size() >= MAX_LINES) {
 			Floating oldest = lines.get(0);
@@ -448,10 +470,10 @@ final class LyricsStage {
 
 		if (settings.glow()) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, kiai))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, kiai, fx))));
 		}
 
-		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1, kiai)));
+		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1, kiai, fx)));
 		lines.add(draft.shown(display, halo));
 
 		if (settings.particles()) {
@@ -467,6 +489,8 @@ final class LyricsStage {
 		while (players.hasNext()) {
 			Map.Entry<UUID, List<Floating>> entry = players.next();
 			ServerPlayer player = runtime.server().getPlayerList().getPlayer(entry.getKey());
+			// re-read each round: the pack can finish loading while a line is up
+			boolean fx = runtime.lyricEffects(entry.getKey());
 			Iterator<Floating> lines = entry.getValue().iterator();
 
 			while (lines.hasNext()) {
@@ -544,10 +568,10 @@ final class LyricsStage {
 
 				line.shownWord = word;
 				line.nextKeyAge = line.age + ahead;
-				line.display.animate(frame(line, line.age + ahead, text(line.line, word, line.kiai)), ahead);
+				line.display.animate(frame(line, line.age + ahead, text(line.line, word, line.kiai, fx)), ahead);
 
 				if (line.halo != null) {
-					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, line.kiai))), ahead);
+					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, line.kiai, fx))), ahead);
 				}
 			}
 
@@ -656,9 +680,73 @@ final class LyricsStage {
 		);
 	}
 
-	private Component haloText(Lyrics.Line line, boolean kiai) {
+	private Component haloText(Lyrics.Line line, boolean kiai, boolean fx) {
 		MusicMessages messages = runtime.messages();
+
+		if (fx) {
+			return messages.render("<" + (kiai ? FX_KIAI : FX).halo() + ">" + MiniText.escape(line.text()));
+		}
+
 		return messages.render(style("glow", kiai) + MiniText.escape(line.text()));
+	}
+
+	/**
+	 * The pill's code points for a word whose glyph advances add up to
+	 * {@code advance}: caps, bar pieces by binary width, then the pen brought
+	 * back to the word's start, so the line's width never changes.
+	 */
+	private static String pill(int advance) {
+		StringBuilder out = new StringBuilder();
+		out.appendCodePoint(PILL_ENTER).appendCodePoint(PILL_CAP_LEFT).appendCodePoint(PILL_ALIGN);
+		int ink = advance - 1;
+
+		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
+			if ((ink >> bit & 1) != 0) {
+				out.appendCodePoint(PILL_BAR + bit).appendCodePoint(PILL_BACK);
+			}
+		}
+
+		out.appendCodePoint(PILL_CAP_RIGHT);
+
+		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
+			if ((advance >> bit & 1) != 0) {
+				out.appendCodePoint(PILL_BACK + bit);
+			}
+		}
+
+		return out.toString();
+	}
+
+	/**
+	 * Whether the word being sung can carry a pill: 2 to 255 px wide, and its run
+	 * of syllables joined without a space no wider than the line, since a run the
+	 * client has to break mid-word would break somewhere else with a pill in it.
+	 */
+	private static boolean pillFits(List<Lyrics.Word> words, int word, int lineWidth) {
+		int advance = FontWidths.advance(words.get(word).text());
+
+		if (advance < 2 || advance > 255) {
+			return false;
+		}
+
+		int first = word;
+		int last = word;
+
+		while (first > 0 && words.get(first - 1).text().endsWith("-")) {
+			first--;
+		}
+
+		while (last + 1 < words.size() && words.get(last).text().endsWith("-")) {
+			last++;
+		}
+
+		int run = 0;
+
+		for (int position = first; position <= last; position++) {
+			run += FontWidths.advance(words.get(position).text());
+		}
+
+		return run <= lineWidth;
 	}
 
 	/**
@@ -722,7 +810,39 @@ final class LyricsStage {
 	}
 
 	/** The line with its sung words bright, the one being sung brightest, the rest waiting dim. */
-	private Component text(Lyrics.Line line, int word, boolean kiai) {
+	/** A line in the pack's marker colours, with the pill behind the word being sung. */
+	private Component fxText(Lyrics.Line line, int word, boolean kiai) {
+		FxPalette palette = kiai ? FX_KIAI : FX;
+		StringBuilder mini = new StringBuilder();
+		List<Lyrics.Word> words = line.words();
+		int lineWidth = runtime.stageSettings().lineWidth();
+
+		for (int position = 0; position < words.size(); position++) {
+			if (position > 0 && !words.get(position - 1).text().endsWith("-")) {
+				mini.append(' ');
+			}
+
+			String text = words.get(position).text();
+
+			// after the space, right before its word, as the pack's emitter requires
+			if (position == word && pillFits(words, word, lineWidth)) {
+				mini.append("<font:").append(FX_FONT).append("><").append(palette.pill()).append('>')
+					.append(pill(FontWidths.advance(text)))
+					.append("<reset>");
+			}
+
+			String colour = position < word ? palette.sung() : position == word ? palette.current() : palette.pending();
+			mini.append('<').append(colour).append('>').append(MiniText.escape(text)).append("<reset>");
+		}
+
+		return runtime.messages().render(mini.toString());
+	}
+
+	private Component text(Lyrics.Line line, int word, boolean kiai, boolean fx) {
+		if (fx) {
+			return fxText(line, word, kiai);
+		}
+
 		MusicMessages messages = runtime.messages();
 		String sung = sameWidth(style("sung", kiai));
 		String now = sameWidth(style("current", kiai));

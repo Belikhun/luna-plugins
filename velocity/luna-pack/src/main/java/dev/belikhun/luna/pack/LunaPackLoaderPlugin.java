@@ -96,7 +96,7 @@ public final class LunaPackLoaderPlugin {
 		PackReloadReport report = reloadCatalog();
 		LoaderConfig config = builtInHttpService.resolve(configService.current());
 		pluginMessagingBus = dependencyManager.resolve(VelocityPluginMessagingBus.class);
-		packLoadBroadcastService = new PackLoadStateBroadcastService(server, logger, pluginMessagingBus);
+		packLoadBroadcastService = new PackLoadStateBroadcastService(this, server, logger, pluginMessagingBus, sessionStore);
 		dispatchService.bindBroadcastService(packLoadBroadcastService);
 
 		registerCommand();
