@@ -226,6 +226,8 @@ final class LyricsStage {
 		}
 	}
 
+	private static final java.util.regex.Pattern BOLD = java.util.regex.Pattern.compile("<(?:/?b|/?bold|!b|!bold)(?::[a-z]+)?>", java.util.regex.Pattern.CASE_INSENSITIVE);
+
 	private final MusicRuntime runtime;
 	private final Random random = new Random();
 	private final Map<SessionKey, Cursor> cursors = new HashMap<>();
@@ -663,6 +665,15 @@ final class LyricsStage {
 	 * A word style from messages.yml, its kiai variant when there is one: a
 	 * messages.yml written before kiai existed keeps its everyday colours.
 	 */
+	/**
+	 * A word style without bold. Bold draws every glyph a pixel wider, so a bold
+	 * word moving through a line changes its width as it is sung, and the client
+	 * wraps it again: the last word jumps between rows. Colours only, then.
+	 */
+	private static String sameWidth(String style) {
+		return BOLD.matcher(style).replaceAll("");
+	}
+
 	private String style(String name, boolean kiai) {
 		MusicMessages messages = runtime.messages();
 
@@ -713,9 +724,9 @@ final class LyricsStage {
 	/** The line with its sung words bright, the one being sung brightest, the rest waiting dim. */
 	private Component text(Lyrics.Line line, int word, boolean kiai) {
 		MusicMessages messages = runtime.messages();
-		String sung = style("sung", kiai);
-		String now = style("current", kiai);
-		String pending = style("pending", kiai);
+		String sung = sameWidth(style("sung", kiai));
+		String now = sameWidth(style("current", kiai));
+		String pending = sameWidth(style("pending", kiai));
 		StringBuilder mini = new StringBuilder();
 		List<Lyrics.Word> words = line.words();
 
