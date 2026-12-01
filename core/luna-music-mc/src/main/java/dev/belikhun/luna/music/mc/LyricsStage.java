@@ -58,10 +58,18 @@ final class LyricsStage {
 	/**
 	 * How it looks, from config.yml.
 	 *
-	 * @param leadMillis lines appear this much ahead of the audio: a voice packet
-	 *                   reaches a player's ears a little after it leaves the server
+	 * @param leadMillis a line appears this much before its first word is sung, so it is read in time
+	 * @param voiceDelayMillis how long Simple Voice Chat holds a frame on the client before it is
+	 *                         heard (its output buffer, the reorder hold, the sound device). The
+	 *                         text travels to the client as fast as the voice does, so the network
+	 *                         cancels out and this is all the lyrics have to wait for
 	 */
-	record Settings(boolean lyrics, boolean particles, long leadMillis, float distance, float scale, int lineWidth, boolean glow) {
+	record Settings(boolean lyrics, boolean particles, long leadMillis, long voiceDelayMillis, float distance, float scale, int lineWidth, boolean glow) {
+	}
+
+	/** Where a session's listeners are in the song: what was sent, less what the client still holds. */
+	static long heard(SessionSnapshot snapshot, Settings settings) {
+		return snapshot.lyricsMillis() - settings.voiceDelayMillis();
 	}
 
 	/** Ticks between two targets sent for one line. */
@@ -321,7 +329,8 @@ final class LyricsStage {
 
 		UUID request = snapshot.current().id();
 		Lyrics lyrics = snapshot.lyrics();
-		long now = snapshot.lyricsMillis() + settings.leadMillis();
+		long heard = heard(snapshot, settings);
+		long now = heard + settings.leadMillis();
 
 		if (!request.equals(cursor.request)) {
 			cursor.request = request;
@@ -352,7 +361,7 @@ final class LyricsStage {
 		}
 
 		if (settings.particles()) {
-			particles(snapshot, cursor, lyrics == null ? null : lyrics.beatAt(now), lyrics != null && lyrics.kiaiAt(now));
+			particles(snapshot, cursor, lyrics == null ? null : lyrics.beatAt(heard), lyrics != null && lyrics.kiaiAt(heard));
 		}
 
 		cursor.beats = snapshot.beats();
@@ -485,7 +494,7 @@ final class LyricsStage {
 				}
 
 				int word = current
-					? wordAt(line.line, snapshot.lyricsMillis() + settings.leadMillis())
+					? wordAt(line.line, heard(snapshot, settings))
 					: line.line.words().size();
 
 				// a line that starts before kiai and is still sung when it begins joins it (and leaves
@@ -493,7 +502,7 @@ final class LyricsStage {
 				boolean turned = false;
 
 				if (current && snapshot.lyrics() != null) {
-					long at = Math.max(line.line.startMillis(), Math.min(line.line.endMillis(), snapshot.lyricsMillis() + settings.leadMillis()));
+					long at = Math.max(line.line.startMillis(), Math.min(line.line.endMillis(), heard(snapshot, settings)));
 					boolean kiai = snapshot.lyrics().kiaiAt(at);
 					turned = kiai != line.kiai;
 					line.kiai = kiai;
@@ -506,7 +515,7 @@ final class LyricsStage {
 				// in kiai a line swells on each beat of the measured grid: the beat itself
 				// is a target one tick away, and the targets after it let the swell go
 				Lyrics.Beat beat = current && line.kiai && snapshot.lyrics() != null
-					? snapshot.lyrics().beatAt(snapshot.lyricsMillis() + settings.leadMillis())
+					? snapshot.lyrics().beatAt(heard(snapshot, settings))
 					: null;
 				boolean struck = false;
 

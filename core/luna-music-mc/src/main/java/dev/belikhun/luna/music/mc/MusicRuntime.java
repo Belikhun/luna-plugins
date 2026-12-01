@@ -50,7 +50,7 @@ public final class MusicRuntime implements AutoCloseable {
 	private final MusicActions actions;
 	private final LyricsStage stage;
 	private volatile boolean stageFailed;
-	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 6.5f, 1.5f, 110, true);
+	private volatile LyricsStage.Settings stageSettings = new LyricsStage.Settings(true, true, 200, 120, 6.5f, 1.5f, 110, true);
 	private volatile MusicMessages messages;
 	private volatile boolean bossBarEnabled = true;
 	private volatile int titleWidth = 32;
@@ -108,6 +108,7 @@ public final class MusicRuntime implements AutoCloseable {
 			file.getBoolean("lyrics.enabled", true) && file.getBoolean("lyrics.in-world", true),
 			file.getBoolean("particles.enabled", true),
 			file.getLong("lyrics.lead-millis", 200),
+			Math.max(0, Math.min(2000, file.getLong("lyrics.voice-delay-millis", 120))),
 			(float) Math.max(3, Math.min(16, file.getDouble("lyrics.distance", 6.5))),
 			(float) Math.max(0.4, Math.min(4, file.getDouble("lyrics.scale", 1.5))),
 			Math.max(60, file.getInt("lyrics.line-width", 110)),
@@ -306,6 +307,11 @@ public final class MusicRuntime implements AutoCloseable {
 	}
 
 	/** Whether lyrics are drawn in the world at all, by config. */
+	/** The in-world lyrics settings from config.yml. */
+	public LyricsStage.Settings stageSettings() {
+		return stageSettings;
+	}
+
 	public boolean lyricsShown() {
 		return stageSettings.lyrics() && !stageFailed;
 	}

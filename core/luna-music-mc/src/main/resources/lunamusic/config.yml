@@ -120,8 +120,13 @@ lyrics:
   url: "https://lrclib.net"
   # An LRCLIB record must be within this many seconds of the track's length.
   duration-tolerance-seconds: 3
-  # Lines appear this much ahead of the audio, which takes a moment to reach ears.
+  # A line appears this much before its first word is sung, so it can be read in time.
   lead-millis: 200
+  # How long Simple Voice Chat holds the song on a player's side before it is heard: its output
+  # buffer (5 packets of 20 ms by default), the reorder hold and the sound device. Words light up,
+  # kiai starts and the beat lands this much later than the server sends the audio. Raise it if
+  # the lyrics run ahead of the voice, lower it if they lag.
+  voice-delay-millis: 120
   # Blocks from the player, text size, and pixels before a line wraps.
   distance: 6.5
   scale: 1.5
