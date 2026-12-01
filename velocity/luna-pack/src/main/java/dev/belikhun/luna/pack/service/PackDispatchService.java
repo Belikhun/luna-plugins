@@ -213,6 +213,12 @@ public final class PackDispatchService {
 				player.sendRichMessage("<gray>ℹ Resource pack của bạn đã là bản mới nhất. Bấm <white>F3 + T</white> để tải lại.</gray>");
 				logger.audit("Bỏ qua forceload cho " + player.getUsername() + ": client cũ đã giữ đúng pack gộp " + target.definition().name() + ".");
 			}
+
+			// nothing loads, so nothing would report; the backend may still need
+			// telling (a plugin reloaded since the join and lost what it knew)
+			if (broadcastService != null) {
+				broadcastService.sendLoaded(player);
+			}
 			return;
 		}
 

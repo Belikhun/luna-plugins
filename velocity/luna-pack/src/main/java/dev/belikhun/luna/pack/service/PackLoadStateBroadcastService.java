@@ -5,7 +5,6 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.core.api.messaging.PluginMessageBus;
-import dev.belikhun.luna.pack.config.PackDefinition;
 import dev.belikhun.luna.pack.messaging.PackLoadStateChannel;
 import dev.belikhun.luna.pack.messaging.PackLoadStateMessage;
 import dev.belikhun.luna.pack.messaging.PackLoadedChannel;
@@ -59,8 +58,7 @@ public final class PackLoadStateBroadcastService {
 
 		for (String name : session.loadedById().keySet()) {
 			if (!mergedPending && !pending.contains(name)) {
-				// the session keys packs by lowercased name; the slug of that is the pack's id
-				loaded.add(PackDefinition.slug(name));
+				loaded.add(name);
 			}
 		}
 
