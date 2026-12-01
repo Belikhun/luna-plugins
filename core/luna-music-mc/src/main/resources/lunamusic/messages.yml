@@ -152,6 +152,11 @@ lyrics:
     lines: "<#a78bfa>khớp từng dòng</#a78bfa>"
     # added after the timing when the lyrics carry the song's tempo and kiai
     beat: " <dark_gray>·</dark_gray> <#fb923c>{bpm} BPM</#fb923c>"
+    # added after that when the lyrics say which languages are sung
+    language: " <dark_gray>·</dark_gray> <#7dd3fc>{languages}</#7dd3fc>"
+  # the lyrics store's wordmark, in place of {source} in announce.lyrics; the second when it names who made them
+  brand: "<white>luna</white><#66ccff>!</#66ccff><white>lyrics</white>"
+  brand-credits: "<hover:show_text:'<gray>Soạn bởi</gray> <white>{credits}</white>'><white>luna</white><#66ccff>!</#66ccff><white>lyrics</white></hover>"
   # how the words of a floating line look: already sung, being sung, still to come
   style:
     sung: "<#e9d5ff>"

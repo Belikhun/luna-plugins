@@ -58,6 +58,7 @@ final class MusicBossBars {
 				ServerBossEvent bar = bars.computeIfAbsent(snapshot.key(), ignored -> MusicCompat.bossEvent(Component.empty()));
 				bar.setName(name(snapshot, scrollStep(snapshot), titleWidth));
 				bar.setProgress(progress(snapshot));
+				MusicCompat.bossKiai(bar, snapshot.lyrics() != null && snapshot.lyrics().kiaiAt(snapshot.lyricsMillis()));
 				retarget(bar, snapshot.listeners());
 			}
 		}

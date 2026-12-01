@@ -20,6 +20,15 @@ public final class MusicCompat {
 		return new ServerBossEvent(name, BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
 	}
 
+	/** Yellow while the song is in kiai, purple otherwise; sent only when it changes. */
+	public static void bossKiai(ServerBossEvent bar, boolean kiai) {
+		BossEvent.BossBarColor colour = kiai ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.PURPLE;
+
+		if (bar.getColor() != colour) {
+			bar.setColor(colour);
+		}
+	}
+
 	/**
 	 * Show particles to one player only: a packet, not a world event.
 	 *

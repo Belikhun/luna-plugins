@@ -2,11 +2,14 @@ package dev.belikhun.luna.music.mc;
 
 import dev.belikhun.luna.music.api.MusicListener;
 import dev.belikhun.luna.music.api.lyrics.Lyrics;
+import dev.belikhun.luna.music.api.lyrics.LunaLyricsClient;
 import dev.belikhun.luna.music.api.model.Requester;
 import dev.belikhun.luna.music.api.model.TrackRequest;
 import dev.belikhun.luna.music.api.session.SessionKey;
 import dev.belikhun.luna.music.api.session.SessionSnapshot;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -121,10 +124,46 @@ final class MusicAnnouncer implements MusicListener {
 			String shown = bpm == Math.rint(bpm) ? String.valueOf((long) bpm) : String.valueOf(bpm);
 			timing += messages().mini("lyrics.timing.beat", MusicMessages.Args.of("bpm", shown));
 		}
+
+		if (!lyrics.languages().isEmpty()) {
+			timing += messages().mini("lyrics.timing.language", MusicMessages.Args.of("languages", languageNames(lyrics.languages())));
+		}
+
 		String key = lyrics.source().isBlank() ? "announce.lyrics-unknown" : "announce.lyrics";
-		runtime.announceTo(watching, messages().chat(key, MusicMessages.Args.of()
-			.text("source", lyrics.source())
-			.mini("timing", timing)));
+		MusicMessages.Args args = MusicMessages.Args.of().mini("timing", timing);
+
+		if (LunaLyricsClient.SOURCE.equals(lyrics.source())) {
+			// the store's own wordmark, its credits on hover
+			String brand = lyrics.credits().isBlank()
+				? messages().mini("lyrics.brand", null)
+				: messages().mini("lyrics.brand-credits", MusicMessages.Args.of().raw("credits", lyrics.credits()));
+			args.mini("source", brand);
+		} else {
+			args.text("source", lyrics.source());
+		}
+
+		runtime.announceTo(watching, messages().chat(key, args));
+	}
+
+	/** Language tags as names in the server's language (Vietnamese), the tag itself when Java does not know it. */
+	private static String languageNames(List<String> tags) {
+		Locale shownIn = Locale.forLanguageTag("vi");
+		List<String> names = new java.util.ArrayList<>();
+
+		for (String tag : tags) {
+			Locale locale = Locale.forLanguageTag(tag);
+			String name = locale.getDisplayLanguage(shownIn);
+
+			if (name.isBlank() || name.equalsIgnoreCase(locale.getLanguage())) {
+				name = tag.toUpperCase(Locale.ROOT);
+			} else {
+				name = name.substring(0, 1).toUpperCase(shownIn) + name.substring(1);
+			}
+
+			names.add(name);
+		}
+
+		return String.join(", ", names);
 	}
 
 	@Override

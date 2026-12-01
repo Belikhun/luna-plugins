@@ -180,7 +180,19 @@ public final class LunaLyricsClient {
 			}
 		}
 
-		return new Lyrics(lines, wordTimed, SOURCE, timing, kiai);
+		JsonObject metadata = root.has("metadata") && root.get("metadata").isJsonObject()
+			? root.getAsJsonObject("metadata")
+			: new JsonObject();
+		List<String> languages = new ArrayList<>();
+
+		// one tag by the editor's own rule, but a list typed into it ("vi, en") reads as one too
+		for (String tag : string(metadata, "language").split("[,;/\\s]+")) {
+			if (!tag.isBlank() && !languages.contains(tag)) {
+				languages.add(tag);
+			}
+		}
+
+		return new Lyrics(lines, wordTimed, SOURCE, timing, kiai, languages, string(metadata, "credits"));
 	}
 
 	/** Ask for a sign-in code on behalf of a player. */

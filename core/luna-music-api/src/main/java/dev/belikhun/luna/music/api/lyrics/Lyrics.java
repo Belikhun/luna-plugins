@@ -10,8 +10,14 @@ import java.util.List;
  * @param source the service they came from, as its own name; blank when unknown
  * @param timing the song's tempo sections, in order; empty when nobody measured them
  * @param kiai the song's high points, in order; empty likewise
+ * @param languages BCP 47 tags of the sung languages; empty when nobody said
+ * @param credits who wrote or synced them, free text; blank when nobody said
  */
-public record Lyrics(List<Line> lines, boolean wordTimed, String source, List<TimingPoint> timing, List<Kiai> kiai) {
+public record Lyrics(List<Line> lines, boolean wordTimed, String source, List<TimingPoint> timing, List<Kiai> kiai, List<String> languages, String credits) {
+	public Lyrics(List<Line> lines, boolean wordTimed, String source, List<TimingPoint> timing, List<Kiai> kiai) {
+		this(lines, wordTimed, source, timing, kiai, List.of(), "");
+	}
+
 	public Lyrics(List<Line> lines, boolean wordTimed, String source) {
 		this(lines, wordTimed, source, List.of(), List.of());
 	}
@@ -22,7 +28,7 @@ public record Lyrics(List<Line> lines, boolean wordTimed, String source, List<Ti
 
 	/** The same lyrics, credited. */
 	public Lyrics from(String source) {
-		return new Lyrics(lines, wordTimed, source, timing, kiai);
+		return new Lyrics(lines, wordTimed, source, timing, kiai, languages, credits);
 	}
 
 	/**
@@ -113,6 +119,8 @@ public record Lyrics(List<Line> lines, boolean wordTimed, String source, List<Ti
 		source = source == null ? "" : source.strip();
 		timing = timing == null ? List.of() : List.copyOf(timing);
 		kiai = kiai == null ? List.of() : List.copyOf(kiai);
+		languages = languages == null ? List.of() : List.copyOf(languages);
+		credits = credits == null ? "" : credits.strip();
 	}
 
 	/** Index of the first line starting at or after a moment; {@code lines.size()} past the end. */
