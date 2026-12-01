@@ -249,6 +249,8 @@ final class LyricsStage {
 	private static final int PILL_ENTER = 0xF530;
 	private static final int PILL_CAP_LEFT = 0xF500;
 	private static final int PILL_ALIGN = 0xF531;
+	/** The font's advance for {@link #PILL_ALIGN}: a cap's width less its 1 px of ink. */
+	private static final int PILL_ALIGN_ADVANCE = 15;
 	private static final int PILL_CAP_RIGHT = 0xF501;
 	private static final int PILL_BAR = 0xF510;
 	private static final int PILL_BACK = 0xF520;
@@ -477,7 +479,7 @@ final class LyricsStage {
 
 		if (settings.glow()) {
 			// spawned first so the text proper is drawn after it
-			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, kiai, fx, -1))));
+			halo = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), halo(frame(draft, 0, haloText(line, -1, kiai, fx, -1))));
 		}
 
 		LyricDisplay display = LyricDisplay.spawn(player, anchor.x, anchor.y, anchor.z, facingYaw, facingPitch, settings.lineWidth(), frame(draft, 0, text(line, -1, kiai, fx, -1)));
@@ -585,7 +587,7 @@ final class LyricsStage {
 				line.display.animate(frame(line, line.age + ahead, text(line.line, word, line.kiai, fx, beatPhase)), ahead);
 
 				if (line.halo != null) {
-					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, line.kiai, fx, beatPhase))), ahead);
+					line.halo.animate(halo(frame(line, line.age + ahead, haloText(line.line, word, line.kiai, fx, beatPhase))), ahead);
 				}
 			}
 
@@ -723,11 +725,11 @@ final class LyricsStage {
 		return String.format("#%02X%02X%02X", red, green, blue);
 	}
 
-	private Component haloText(Lyrics.Line line, boolean kiai, boolean fx, int phase) {
+	private Component haloText(Lyrics.Line line, int word, boolean kiai, boolean fx, int phase) {
 		MusicMessages messages = runtime.messages();
 
 		if (fx) {
-			return messages.render(auraText(line, kiai ? FX_KIAI : FX, kiai ? phase : -1));
+			return messages.render(auraText(line, word, kiai ? FX_KIAI : FX, kiai ? phase : -1));
 		}
 
 		return messages.render(style("glow", kiai) + MiniText.escape(line.text()));
@@ -753,6 +755,29 @@ final class LyricsStage {
 
 		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
 			if ((advance >> bit & 1) != 0) {
+				out.appendCodePoint(PILL_BACK + bit);
+			}
+		}
+
+		return out.toString();
+	}
+
+	/**
+	 * Empty space {@code advance} px wide in the pill font, from the spaces it
+	 * already has: whole caps' worth forward, then back the difference.
+	 */
+	private static String gap(int advance) {
+		int forward = PILL_ALIGN_ADVANCE;
+		int steps = (advance + forward - 1) / forward;
+		int back = steps * forward - advance;
+		StringBuilder out = new StringBuilder();
+
+		for (int step = 0; step < steps; step++) {
+			out.appendCodePoint(PILL_ALIGN);
+		}
+
+		for (int bit = PILL_BITS - 1; bit >= 0; bit--) {
+			if ((back >> bit & 1) != 0) {
 				out.appendCodePoint(PILL_BACK + bit);
 			}
 		}
@@ -887,8 +912,11 @@ final class LyricsStage {
 	/**
 	 * The halo copy in the pack's markers: every word that can carry a pill gets
 	 * an aura before it, which the shader draws as a haze around the whole line.
+	 * The word being sung is left out, only its width kept: the displays are
+	 * see-through, so nothing decides which of the two is drawn last, and a halo
+	 * drawn over the pill turns its word purple.
 	 */
-	private String auraText(Lyrics.Line line, FxPalette rest, int phase) {
+	private String auraText(Lyrics.Line line, int word, FxPalette rest, int phase) {
 		String halo = beat(rest.halo(), phase);
 		String aura = beat(rest.aura(), phase);
 		StringBuilder mini = new StringBuilder();
@@ -901,6 +929,13 @@ final class LyricsStage {
 			}
 
 			String text = words.get(position).text();
+
+			if (position == word && pillFits(words, position, lineWidth)) {
+				mini.append("<font:").append(FX_FONT).append('>')
+					.append(gap(FontWidths.advance(text)))
+					.append("<reset>");
+				continue;
+			}
 
 			if (pillFits(words, position, lineWidth)) {
 				mini.append("<font:").append(FX_FONT).append("><").append(aura).append('>')
