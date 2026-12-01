@@ -412,12 +412,14 @@ final class LyricsStage {
 
 		// drawn larger when it is hung far up the road, so it reads from here too
 		float growth = (float) Math.max(1.0, Math.min(MAX_GROWTH, anchor.distanceTo(eye) / distance));
-		float scale = settings.scale() * growth * (kiai ? KIAI_SCALE : 1f);
+		// kept without the kiai size: a line can enter or leave kiai while it is sung, and frame() applies it
+		float scale = settings.scale() * growth;
+		float drawn = scale * (kiai ? KIAI_SCALE : 1f);
 
 		// its lower edge stays clear of the ground under it, and of its reader's knees
 		// (the knees they will have there: the reference is an eye position)
 		double knees = reference.y - player.getEyeHeight() + 0.6;
-		double lowest = Math.max(groundUnder(player, anchor), knees) + 0.35 + 0.3 * scale;
+		double lowest = Math.max(groundUnder(player, anchor), knees) + 0.35 + 0.3 * drawn;
 
 		if (anchor.y - FALL_BLOCKS < lowest) {
 			anchor = new Vec3(anchor.x, lowest + FALL_BLOCKS, anchor.z);
@@ -486,6 +488,21 @@ final class LyricsStage {
 					? wordAt(line.line, snapshot.lyricsMillis() + settings.leadMillis())
 					: line.line.words().size();
 
+				// a line that starts before kiai and is still sung when it begins joins it (and leaves
+				// it the same way); read within the line's own span, so once sung it keeps how it ended
+				boolean turned = false;
+
+				if (current && snapshot.lyrics() != null) {
+					long at = Math.max(line.line.startMillis(), Math.min(line.line.endMillis(), snapshot.lyricsMillis() + settings.leadMillis()));
+					boolean kiai = snapshot.lyrics().kiaiAt(at);
+					turned = kiai != line.kiai;
+					line.kiai = kiai;
+
+					if (turned) {
+						line.pulseBeat = Long.MIN_VALUE;
+					}
+				}
+
 				// in kiai a line swells on each beat of the measured grid: the beat itself
 				// is a target one tick away, and the targets after it let the swell go
 				Lyrics.Beat beat = current && line.kiai && snapshot.lyrics() != null
@@ -498,7 +515,7 @@ final class LyricsStage {
 					line.pulseBeat = beat.index();
 				}
 
-				if (line.age < line.nextKeyAge && word == line.shownWord && !struck) {
+				if (line.age < line.nextKeyAge && word == line.shownWord && !struck && !turned) {
 					continue;
 				}
 
@@ -561,7 +578,7 @@ final class LyricsStage {
 		float out = smooth((line.life - age) / (float) FADE_OUT_TICKS);
 		float visible = Math.min(in, out);
 
-		float scale = line.scale * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out)) * (1f + KIAI_PULSE * line.pulse);
+		float scale = line.scale * (line.kiai ? KIAI_SCALE : 1f) * (0.7f + 0.3f * in) * (1f + 0.12f * (1f - out)) * (1f + KIAI_PULSE * line.pulse);
 		float fall = FALL_BLOCKS - 2f * FALL_BLOCKS * progress;
 		Vec3 drift = line.outwards.scale(0.4 * progress);
 		float roll = line.side * (-5f + 9f * progress);
