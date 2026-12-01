@@ -7,8 +7,6 @@ import dev.belikhun.luna.core.api.messaging.PluginMessageReader;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.text.Normalizer;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.Set;
@@ -96,11 +94,9 @@ final class PackHolders {
 			UUID player = reader.readUuid();
 			int count = reader.readInt();
 			boolean loaded = false;
-			List<String> names = new ArrayList<>();
 
 			for (int index = 0; index < count; index++) {
 				String name = normalize(reader.readUtf());
-				names.add(name);
 
 				if (!pack.isEmpty() && name.equals(pack)) {
 					loaded = true;
@@ -112,8 +108,6 @@ final class PackHolders {
 			} else {
 				holders.remove(player);
 			}
-
-			log.accept("Báo cáo pack cho " + player + ": " + names + ", hiệu ứng lời bài hát " + (loaded ? "bật" : "tắt") + ".");
 		} catch (RuntimeException exception) {
 			log.accept("Không đọc được báo cáo pack từ proxy: " + exception);
 		}

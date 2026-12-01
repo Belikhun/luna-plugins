@@ -72,8 +72,9 @@ public final class PackLoadStateBroadcastService {
 				writer.writeUtf(name);
 			}
 		});
-		logger.audit("pack_loaded -> " + target.getServerInfo().getName() + " cho " + player.getUsername() + ": " + loaded
-			+ (mergedPending ? " (pack gộp đang tải)" : "") + (sent ? "" : " [KHÔNG GỬI ĐƯỢC]"));
+		if (!sent) {
+			logger.warn("Không gửi được pack_loaded tới " + target.getServerInfo().getName() + " cho " + player.getUsername() + ".");
+		}
 	}
 
 	public void broadcastStarted(Player player) {
