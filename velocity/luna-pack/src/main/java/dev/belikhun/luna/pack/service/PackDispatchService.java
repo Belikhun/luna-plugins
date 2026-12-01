@@ -4,6 +4,7 @@ import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
+import dev.belikhun.luna.pack.config.PackDefinition;
 import dev.belikhun.luna.core.api.logging.LunaLogger;
 import dev.belikhun.luna.pack.model.PackCatalogSnapshot;
 import dev.belikhun.luna.pack.model.PackFormat;
@@ -83,7 +84,7 @@ public final class PackDispatchService {
 
 		PackSelectionService.Delta delta = selectionService.computeDelta(
 			desired,
-			session.loadedByName()
+			session.loadedById()
 		);
 
 		if (delta.isEmpty()) {
@@ -174,10 +175,10 @@ public final class PackDispatchService {
 		boolean force
 	) {
 		if (desired.isEmpty()) {
-			if (!session.loadedByName().isEmpty()) {
+			if (!session.loadedById().isEmpty()) {
 				debug(session, player, "<gray>[DEBUG] Client cũ không gỡ được pack; giữ pack đang có.</gray>");
 			}
-			session.loadedByName().clear();
+			session.loadedById().clear();
 			session.legacyPack(null);
 			return;
 		}
@@ -200,12 +201,12 @@ public final class PackDispatchService {
 
 		Set<String> names = new LinkedHashSet<>();
 		for (ResolvedPack pack : desired) {
-			names.add(pack.definition().normalizedName());
+			names.add(pack.definition().id());
 		}
 
 		ResolvedPack held = session.legacyPack();
 		if (held != null && held.sha1().equalsIgnoreCase(target.sha1())
-			&& session.loadedByName().keySet().equals(names)) {
+			&& session.loadedById().keySet().equals(names)) {
 			if (force) {
 				// Velocity refuses to re-offer a hash a pre-1.20.3 client already holds, and
 				// clearResourcePacks() is a no-op for those clients, so there is nothing to resend.
@@ -238,12 +239,12 @@ public final class PackDispatchService {
 			return;
 		}
 		session.pendingByPackId().clear();
-		session.loadedByName().clear();
+		session.loadedById().clear();
 		for (String name : names) {
 			session.addLoaded(name, info);
 		}
 		session.legacyPack(target);
-		session.addPending(info.getId(), target.definition().normalizedName());
+		session.addPending(info.getId(), target.definition().id());
 		debug(session, player, "<gray>[DEBUG] Gửi pack <white>" + target.definition().name() + "</white> (id=<white>" + info.getId() + "</white>, client cũ).</gray>");
 		logger.audit("Đã gửi yêu cầu pack " + target.definition().name() + " cho " + player.getUsername() + " (client cũ, " + desired.size() + " pack)");
 	}
@@ -281,8 +282,8 @@ public final class PackDispatchService {
 				.build();
 
 			player.sendResourcePackOffer(info);
-			session.addLoaded(pack.definition().normalizedName(), info);
-			session.addPending(info.getId(), pack.definition().normalizedName());
+			session.addLoaded(pack.definition().id(), info);
+			session.addPending(info.getId(), pack.definition().id());
 			debug(session, player, "<gray>[DEBUG] Gửi pack <white>" + pack.definition().name() + "</white> (id=<white>" + info.getId() + "</white>).</gray>");
 			logger.audit("Đã gửi yêu cầu pack " + pack.definition().name() + " cho " + player.getUsername());
 		}
@@ -331,7 +332,7 @@ public final class PackDispatchService {
 			if (!stack.contains(pack)) {
 				stack.add(pack);
 				stack.sort(Comparator.comparingInt((ResolvedPack value) -> value.definition().priority())
-					.thenComparing(value -> value.definition().normalizedName()));
+					.thenComparing(value -> value.definition().id()));
 			}
 			session.beginTransition();
 			applyLegacy(player, session, stack, currentServer.isBlank() ? "?" : currentServer, clientFormat, true);
@@ -339,11 +340,11 @@ public final class PackDispatchService {
 			return true;
 		}
 
-		ResourcePackInfo old = session.loadedByName().get(pack.definition().normalizedName());
+		ResourcePackInfo old = session.loadedById().get(pack.definition().id());
 		if (old != null) {
 			player.removeResourcePacks(old.getId());
 			session.removePending(old.getId());
-			session.removeLoaded(pack.definition().normalizedName());
+			session.removeLoaded(pack.definition().id());
 		}
 
 		ResourcePackInfo info = server.createResourcePackBuilder(pack.url().toString())
@@ -352,20 +353,20 @@ public final class PackDispatchService {
 			.build();
 
 		player.sendResourcePackOffer(info);
-		session.addLoaded(pack.definition().normalizedName(), info);
-		session.addPending(info.getId(), pack.definition().normalizedName());
+		session.addLoaded(pack.definition().id(), info);
+		session.addPending(info.getId(), pack.definition().id());
 		debug(session, player, "<gray>[DEBUG] Forceload pack <white>" + pack.definition().name() + "</white> (id=<white>" + info.getId() + "</white>).</gray>");
 		logger.audit("Đã forceload pack " + pack.definition().name() + " cho " + player.getUsername());
 		return true;
 	}
 
 	public boolean forceUnload(Player player, PlayerPackSession session, String packName) {
-		String normalized = packName == null ? "" : packName.trim().toLowerCase(Locale.ROOT);
+		String normalized = PackDefinition.slug(packName);
 		if (normalized.isBlank()) {
 			return false;
 		}
 
-		ResourcePackInfo info = session.loadedByName().get(normalized);
+		ResourcePackInfo info = session.loadedById().get(normalized);
 		if (info == null) {
 			return false;
 		}

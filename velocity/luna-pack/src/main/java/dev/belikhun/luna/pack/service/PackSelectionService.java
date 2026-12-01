@@ -17,7 +17,7 @@ import java.util.Set;
 public final class PackSelectionService {
 	private static final Comparator<ResolvedPack> ORDER = Comparator
 		.comparingInt((ResolvedPack pack) -> pack.definition().priority())
-		.thenComparing(pack -> pack.definition().normalizedName());
+		.thenComparing(pack -> pack.definition().id());
 
 	/**
 	 * The packs a client with `clientFormat` should hold on `serverName`.
@@ -45,20 +45,20 @@ public final class PackSelectionService {
 		return selected;
 	}
 
-	public Delta computeDelta(List<ResolvedPack> desired, Map<String, ResourcePackInfo> loadedByName) {
-		Set<String> loadedNormalizedNames = loadedByName.keySet();
+	public Delta computeDelta(List<ResolvedPack> desired, Map<String, ResourcePackInfo> loadedById) {
+		Set<String> loadedNormalizedNames = loadedById.keySet();
 		Set<String> desiredNames = new LinkedHashSet<>();
 		for (ResolvedPack pack : desired) {
-			desiredNames.add(pack.definition().normalizedName());
+			desiredNames.add(pack.definition().id());
 		}
 
 		List<ResolvedPack> toLoad = new ArrayList<>();
 		Set<String> rebuiltNames = new LinkedHashSet<>();
 		for (ResolvedPack pack : desired) {
-			String name = pack.definition().normalizedName();
+			String name = pack.definition().id();
 			if (!loadedNormalizedNames.contains(name)) {
 				toLoad.add(pack);
-			} else if (hashChanged(loadedByName.get(name), pack)) {
+			} else if (hashChanged(loadedById.get(name), pack)) {
 				// Same pack, new file (e.g. lunaglyph after a glyph reload): swap it.
 				toLoad.add(pack);
 				rebuiltNames.add(name);
@@ -66,7 +66,7 @@ public final class PackSelectionService {
 		}
 
 		List<Map.Entry<String, ResourcePackInfo>> toUnload = new ArrayList<>();
-		for (Map.Entry<String, ResourcePackInfo> loaded : loadedByName.entrySet()) {
+		for (Map.Entry<String, ResourcePackInfo> loaded : loadedById.entrySet()) {
 			if (!desiredNames.contains(loaded.getKey()) || rebuiltNames.contains(loaded.getKey())) {
 				toUnload.add(loaded);
 			}

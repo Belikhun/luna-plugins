@@ -57,7 +57,7 @@ public final class PackLoadStateBroadcastService {
 		// an older client's packs ride in one merged pack, pending under the merged pack's name
 		boolean mergedPending = session.legacyPack() != null && !pending.isEmpty();
 
-		for (String name : session.loadedByName().keySet()) {
+		for (String name : session.loadedById().keySet()) {
 			if (!mergedPending && !pending.contains(name)) {
 				// the session keys packs by lowercased name; the slug of that is the pack's id
 				loaded.add(PackDefinition.slug(name));

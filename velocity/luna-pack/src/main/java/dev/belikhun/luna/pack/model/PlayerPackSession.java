@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class PlayerPackSession {
 	private final UUID playerId;
-	private final Map<String, ResourcePackInfo> loadedByName;
+	private final Map<String, ResourcePackInfo> loadedById;
 	private final Map<UUID, String> pendingByPackId;
 	private String lastKnownServer;
 	private String previousServer;
@@ -22,7 +22,7 @@ public final class PlayerPackSession {
 
 	public PlayerPackSession(UUID playerId) {
 		this.playerId = playerId;
-		this.loadedByName = new ConcurrentHashMap<>();
+		this.loadedById = new ConcurrentHashMap<>();
 		this.pendingByPackId = new ConcurrentHashMap<>();
 	}
 
@@ -87,28 +87,28 @@ public final class PlayerPackSession {
 		handledFailureTransition = transitionSequence;
 	}
 
-	public void addLoaded(String normalizedPackName, ResourcePackInfo info) {
-		loadedByName.put(normalizedPackName, info);
+	public void addLoaded(String packId, ResourcePackInfo info) {
+		loadedById.put(packId, info);
 	}
 
-	public void removeLoaded(String normalizedPackName) {
-		loadedByName.remove(normalizedPackName);
+	public void removeLoaded(String packId) {
+		loadedById.remove(packId);
 	}
 
-	public boolean isLoaded(String normalizedPackName) {
-		return loadedByName.containsKey(normalizedPackName);
+	public boolean isLoaded(String packId) {
+		return loadedById.containsKey(packId);
 	}
 
-	public Map<String, ResourcePackInfo> loadedByName() {
-		return loadedByName;
+	public Map<String, ResourcePackInfo> loadedById() {
+		return loadedById;
 	}
 
 	public Collection<ResourcePackInfo> loadedInfos() {
-		return loadedByName.values();
+		return loadedById.values();
 	}
 
-	public void addPending(UUID packId, String normalizedPackName) {
-		pendingByPackId.put(packId, normalizedPackName);
+	public void addPending(UUID packId, String id) {
+		pendingByPackId.put(packId, id);
 	}
 
 	public String removePending(UUID packId) {

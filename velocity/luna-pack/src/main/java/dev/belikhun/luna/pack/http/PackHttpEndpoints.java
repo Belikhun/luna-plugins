@@ -106,7 +106,9 @@ public final class PackHttpEndpoints {
 	private Map<String, Object> buildResolved(ResolvedPack resolved) {
 		Map<String, Object> row = new LinkedHashMap<>();
 		row.put("name", resolved.definition().name());
-		row.put("normalizedName", resolved.definition().normalizedName());
+		row.put("id", resolved.definition().id());
+		// what the console matched on before ids existed
+		row.put("normalizedName", resolved.definition().name().toLowerCase(java.util.Locale.ROOT));
 		row.put("filename", resolved.definition().filename());
 		row.put("priority", resolved.definition().priority());
 		row.put("required", resolved.definition().required());
@@ -144,7 +146,7 @@ public final class PackHttpEndpoints {
 			.map(connection -> connection.getServerInfo().getName())
 			.orElse(""));
 		row.put("protocol", player.getProtocolVersion().getProtocol());
-		row.put("loaded", session == null ? List.of() : new ArrayList<>(session.loadedByName().keySet()));
+		row.put("loaded", session == null ? List.of() : new ArrayList<>(session.loadedById().keySet()));
 		row.put("pending", session == null ? List.of() : new ArrayList<>(session.pendingByPackId().values()));
 		row.put("lastFailure", session == null || session.lastFailure() == null ? "" : session.lastFailure());
 		return row;

@@ -5,12 +5,11 @@ import dev.belikhun.luna.pack.config.PackDefinition;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 public record PackCatalogSnapshot(
-	Map<String, PackDefinition> definitionsByName,
-	Map<String, ResolvedPack> resolvedByName,
+	Map<String, PackDefinition> definitionsById,
+	Map<String, ResolvedPack> resolvedById,
 	PackReloadReport report
 ) {
 	public static PackCatalogSnapshot empty() {
@@ -18,20 +17,21 @@ public record PackCatalogSnapshot(
 	}
 
 	public Collection<ResolvedPack> resolvedPacks() {
-		return resolvedByName.values();
+		return resolvedById.values();
 	}
 
+	/** The pack an operator named: its id, or anything that slugs to it (its display name, its file name). */
 	public ResolvedPack findResolved(String packName) {
 		if (packName == null) {
 			return null;
 		}
-		return resolvedByName.get(packName.toLowerCase(Locale.ROOT));
+		return resolvedById.get(PackDefinition.slug(packName));
 	}
 
 	public static PackCatalogSnapshot from(Map<String, PackDefinition> definitions, Collection<ResolvedPack> resolved, PackReloadReport report) {
 		Map<String, ResolvedPack> resolvedMap = new LinkedHashMap<>();
 		for (ResolvedPack value : resolved) {
-			resolvedMap.put(value.definition().normalizedName(), value);
+			resolvedMap.put(value.definition().id(), value);
 		}
 		return new PackCatalogSnapshot(
 			Collections.unmodifiableMap(new LinkedHashMap<>(definitions)),

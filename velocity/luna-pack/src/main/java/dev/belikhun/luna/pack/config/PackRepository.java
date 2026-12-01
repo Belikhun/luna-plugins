@@ -52,9 +52,9 @@ public final class PackRepository {
 					continue;
 				}
 
-				String key = definition.normalizedName();
+				String key = definition.id();
 				if (definitions.containsKey(key)) {
-					logger.warn("Trùng tên pack '" + definition.name() + "' tại " + file.getFileName() + ", bỏ qua.");
+					logger.warn("Trùng id pack '" + key + "' tại " + file.getFileName() + ", bỏ qua.");
 					invalidFiles.add(file);
 					continue;
 				}
@@ -69,23 +69,23 @@ public final class PackRepository {
 
 	public TemplateCreateResult createTemplate(String packNameRaw) {
 		ensureDirectory();
-		String normalized = normalizePackName(packNameRaw);
-		if (normalized == null) {
+		String id = normalizePackName(packNameRaw);
+		if (id == null) {
 			return TemplateCreateResult.invalidName();
 		}
 
 		LoadResult current = load();
-		if (current.definitions().containsKey(normalized)) {
+		if (current.definitions().containsKey(id)) {
 			return TemplateCreateResult.alreadyExists();
 		}
 
-		Path file = packsDirectory.resolve(normalized + ".yml");
+		Path file = packsDirectory.resolve(id + ".yml");
 		if (Files.exists(file)) {
 			return TemplateCreateResult.alreadyExists();
 		}
 
-		String content = "name: \"" + normalized + "\"\n"
-			+ "filename: \"" + normalized + ".zip\"\n"
+		String content = "name: \"" + packNameRaw.trim().replace("\"", "") + "\"\n"
+			+ "filename: \"" + id + ".zip\"\n"
 			+ "priority: 0\n"
 			+ "required: false\n"
 			+ "enabled: true\n"
@@ -103,13 +103,13 @@ public final class PackRepository {
 	}
 
 	public ToggleResult setEnabled(String packName, boolean enabled) {
-		String normalized = normalizePackName(packName);
-		if (normalized == null) {
+		String id = normalizePackName(packName);
+		if (id == null) {
 			return ToggleResult.invalidName();
 		}
 
 		LoadResult current = load();
-		PackDefinition definition = current.definitions().get(normalized);
+		PackDefinition definition = current.definitions().get(id);
 		if (definition == null) {
 			return ToggleResult.notFound();
 		}
@@ -118,18 +118,8 @@ public final class PackRepository {
 			return ToggleResult.noChange(definition.enabled());
 		}
 
-		String content = "name: \"" + definition.name() + "\"\n"
-			+ "filename: \"" + definition.filename() + "\"\n"
-			+ "priority: " + definition.priority() + "\n"
-			+ "required: " + definition.required() + "\n"
-			+ "enabled: " + enabled + "\n"
-			+ "servers:\n";
-		for (String server : definition.servers()) {
-			content += "  - \"" + server + "\"\n";
-		}
-
 		try {
-			Files.writeString(definition.sourceFile(), content);
+			Files.writeString(definition.sourceFile(), withEnabled(Files.readString(definition.sourceFile()), enabled));
 			logger.audit("Đã cập nhật enabled=" + enabled + " cho pack " + definition.name());
 			return ToggleResult.updated(definition.enabled(), enabled);
 		} catch (IOException exception) {
@@ -151,18 +141,30 @@ public final class PackRepository {
 		}
 	}
 
+	/** A pack id from what an operator typed: its id, its display name or its file name all slug to it. */
 	private String normalizePackName(String value) {
-		if (value == null) {
+		String id = PackDefinition.slug(value);
+		if (id.isEmpty() || id.length() > 64) {
 			return null;
 		}
-		String normalized = value.trim().toLowerCase(Locale.ROOT);
-		if (normalized.isBlank()) {
-			return null;
+		return id;
+	}
+
+	/**
+	 * The definition's text with only its {@code enabled:} line changed, so the
+	 * id, comments and anything else an operator or the console wrote survive.
+	 */
+	static String withEnabled(String content, boolean enabled) {
+		String newline = content.contains("\r\n") ? "\r\n" : "\n";
+		String line = "enabled: " + enabled;
+		java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?m)^enabled:[^\r\n]*").matcher(content);
+
+		if (matcher.find()) {
+			return content.substring(0, matcher.start()) + line + content.substring(matcher.end());
 		}
-		if (!normalized.matches("[a-z0-9_-]{1,64}")) {
-			return null;
-		}
-		return normalized;
+
+		String separator = content.isEmpty() || content.endsWith("\n") ? "" : newline;
+		return content + separator + line + newline;
 	}
 
 	private PackDefinition loadOne(Path file) {
@@ -174,6 +176,12 @@ public final class PackRepository {
 			}
 
 			String name = ConfigValues.string(map, "name", "");
+			String stem = file.getFileName().toString().replaceFirst("(?i)\\.ya?ml$", "");
+			String id = PackDefinition.slug(ConfigValues.string(map, "id", stem));
+			if (id.isEmpty() || id.length() > 64) {
+				logger.warn("id pack không hợp lệ trong " + file.getFileName() + ".");
+				return null;
+			}
 			String filename = ConfigValues.string(map, "filename", "");
 			if (name.isBlank() || filename.isBlank()) {
 				logger.warn("Thiếu name hoặc filename trong " + file.getFileName());
@@ -195,6 +203,7 @@ public final class PackRepository {
 			}
 
 			return new PackDefinition(
+				id,
 				name.trim(),
 				filename.trim(),
 				priority,

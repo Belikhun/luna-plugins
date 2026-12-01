@@ -5,7 +5,16 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * One pack the proxy can send.
+ *
+ * @param id   what every lookup, session, command and backend uses: a slug,
+ *             "luna-lyrics-fx". Set by the definition's {@code id:}, else the
+ *             slug of its file's name.
+ * @param name what people are shown: "Luna Lyrics FX". Free to change.
+ */
 public record PackDefinition(
+	String id,
 	String name,
 	String filename,
 	int priority,
@@ -14,19 +23,16 @@ public record PackDefinition(
 	List<String> servers,
 	Path sourceFile
 ) {
-	public String normalizedName() {
-		return name.toLowerCase(Locale.ROOT);
-	}
-
-	/** The pack's id as backends know it: a slug of its name, "Luna Lyrics FX" → "luna-lyrics-fx". */
-	public String id() {
-		return slug(name);
+	/** A definition with no file of its own (a plugin's, a merged stack): its id is the slug of its name. */
+	public PackDefinition(String name, String filename, int priority, boolean required, boolean enabled, List<String> servers, Path sourceFile) {
+		this(slug(name), name, filename, priority, required, enabled, servers, sourceFile);
 	}
 
 	/**
 	 * Lowercase, accents dropped, every run of anything else turned into one
-	 * dash: "Giáng Sinh (1.20.1)" → "giang-sinh-1-20-1". Backends apply the same
-	 * rule to the names they are configured with, so either spelling matches.
+	 * dash: "Giáng Sinh (1.20.1)" → "giang-sinh-1-20-1". Every pack argument a
+	 * command takes goes through it, so an id, a file name or a display name
+	 * finds the same pack; backends apply it to the names they are configured with.
 	 */
 	public static String slug(String text) {
 		if (text == null) {

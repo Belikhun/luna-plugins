@@ -115,15 +115,15 @@ public final class PackAdminCommand implements SimpleCommand {
 		}
 
 		if (args.length == 3 && args[0].equalsIgnoreCase("forceload")) {
-			List<String> packs = catalogService.snapshot().definitionsByName().values().stream()
-				.map(pack -> pack.name())
+			List<String> packs = catalogService.snapshot().definitionsById().values().stream()
+				.map(pack -> pack.id())
 				.toList();
 			return CommandCompletions.filterPrefix(packs, args[2]);
 		}
 
 		if (args.length == 2 && (args[0].equalsIgnoreCase("template") || args[0].equalsIgnoreCase("enable") || args[0].equalsIgnoreCase("disable"))) {
-			List<String> packs = catalogService.snapshot().definitionsByName().values().stream()
-				.map(pack -> pack.name())
+			List<String> packs = catalogService.snapshot().definitionsById().values().stream()
+				.map(pack -> pack.id())
 				.toList();
 			return CommandCompletions.filterPrefix(packs, args[1]);
 		}
@@ -137,7 +137,7 @@ public final class PackAdminCommand implements SimpleCommand {
 			if (session == null) {
 				return List.of();
 			}
-			List<String> loaded = session.loadedByName().keySet().stream().toList();
+			List<String> loaded = session.loadedById().keySet().stream().toList();
 			return CommandCompletions.filterPrefix(loaded, args[2]);
 		}
 
@@ -186,7 +186,7 @@ public final class PackAdminCommand implements SimpleCommand {
 			return;
 		}
 
-		String packName = sanitizeArg(args[1]);
+		String packName = packArg(args, 1);
 		if (packName == null) {
 			send(source, "<red>❌ Tên pack không hợp lệ.</red>");
 			return;
@@ -194,7 +194,7 @@ public final class PackAdminCommand implements SimpleCommand {
 
 		PackRepository.TemplateCreateResult result = catalogService.createTemplate(packName);
 		if (result.isInvalidName()) {
-			send(source, "<red>❌ Tên pack không hợp lệ. Chỉ dùng <white>a-z, 0-9, _, -</white>.</red>");
+			send(source, "<red>❌ Tên pack không hợp lệ: cần ít nhất một chữ cái hoặc chữ số, tối đa 64 ký tự.</red>");
 			return;
 		}
 
@@ -226,7 +226,7 @@ public final class PackAdminCommand implements SimpleCommand {
 			return;
 		}
 
-		String packName = sanitizeArg(args[1]);
+		String packName = packArg(args, 1);
 		if (packName == null) {
 			send(source, "<red>❌ Tên pack không hợp lệ.</red>");
 			return;
@@ -234,7 +234,7 @@ public final class PackAdminCommand implements SimpleCommand {
 
 		PackRepository.ToggleResult result = catalogService.setEnabled(packName, enabled);
 		if (result.isInvalidName()) {
-			send(source, "<red>❌ Tên pack không hợp lệ. Chỉ dùng <white>a-z, 0-9, _, -</white>.</red>");
+			send(source, "<red>❌ Tên pack không hợp lệ: cần ít nhất một chữ cái hoặc chữ số, tối đa 64 ký tự.</red>");
 			return;
 		}
 
@@ -458,7 +458,7 @@ public final class PackAdminCommand implements SimpleCommand {
 		send(source, "<gray>• Debug: </gray>" + debug);
 		send(source, "<gray>• Server hiện tại: <white>" + lastKnownServer + "</white></gray>");
 		send(source, "<gray>• Server trước đó: <white>" + previousServer + "</white></gray>");
-		send(source, "<gray>• Loaded: <white>" + session.loadedByName().size() + "</white> | Pending: <white>" + session.pendingByPackId().size() + "</white></gray>");
+		send(source, "<gray>• Loaded: <white>" + session.loadedById().size() + "</white> | Pending: <white>" + session.pendingByPackId().size() + "</white></gray>");
 		send(source, "<gray>• Lỗi gần nhất: <white>" + lastFailure + "</white></gray>");
 	}
 

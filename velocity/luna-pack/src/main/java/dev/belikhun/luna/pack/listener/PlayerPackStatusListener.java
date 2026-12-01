@@ -47,14 +47,14 @@ public final class PlayerPackStatusListener {
 		PlayerPackSession session = sessionStore.getOrCreate(player.getUniqueId());
 		PackCatalogSnapshot snapshot = catalogService.snapshot();
 
-		String normalizedName = resolvePackName(event, session, snapshot);
-		if (normalizedName == null || normalizedName.isBlank()) {
+		String id = resolvePackId(event, session, snapshot);
+		if (id == null || id.isBlank()) {
 			return;
 		}
 
-		ResolvedPack resolved = snapshot.findResolved(normalizedName);
+		ResolvedPack resolved = snapshot.findResolved(id);
 		ResolvedPack legacy = session.legacyPack();
-		if (legacy != null && legacy.definition().normalizedName().equals(normalizedName)) {
+		if (legacy != null && legacy.definition().id().equals(id)) {
 			resolved = legacy;
 		}
 		if (resolved == null) {
@@ -63,7 +63,7 @@ public final class PlayerPackStatusListener {
 
 		PlayerResourcePackStatusEvent.Status status = event.getStatus();
 		if (status == PlayerResourcePackStatusEvent.Status.SUCCESSFUL) {
-			handleSuccess(session, normalizedName, event.getPackId());
+			handleSuccess(session, id, event.getPackId());
 			handleTransitionCompletion(player, session);
 			debug(session, player, "<gray>[DEBUG] Pack <white>" + resolved.definition().name() + "</white> tải thành công.</gray>");
 			return;
@@ -89,12 +89,12 @@ public final class PlayerPackStatusListener {
 		broadcastService.broadcastCompleted(player);
 	}
 
-	private void handleSuccess(PlayerPackSession session, String normalizedName, UUID packId) {
+	private void handleSuccess(PlayerPackSession session, String id, UUID packId) {
 		if (packId != null) {
 			session.removePending(packId);
 		}
 		session.lastFailure(null);
-		logger.debug("Pack " + normalizedName + " đã áp dụng thành công.");
+		logger.debug("Pack " + id + " đã áp dụng thành công.");
 	}
 
 	private void handleFailure(
@@ -107,10 +107,10 @@ public final class PlayerPackStatusListener {
 		if (packId != null) {
 			session.removePending(packId);
 		}
-		session.removeLoaded(pack.definition().normalizedName());
+		session.removeLoaded(pack.definition().id());
 		if (pack == session.legacyPack()) {
 			// A client before 1.20.3 holds one pack standing for the whole stack.
-			session.loadedByName().clear();
+			session.loadedById().clear();
 			session.legacyPack(null);
 		}
 		session.lastFailure(pack.definition().name() + ": " + status.name());
@@ -157,7 +157,7 @@ public final class PlayerPackStatusListener {
 			|| status == PlayerResourcePackStatusEvent.Status.DISCARDED;
 	}
 
-	private String resolvePackName(PlayerResourcePackStatusEvent event, PlayerPackSession session, PackCatalogSnapshot snapshot) {
+	private String resolvePackId(PlayerResourcePackStatusEvent event, PlayerPackSession session, PackCatalogSnapshot snapshot) {
 		UUID packId = event.getPackId();
 		if (packId != null) {
 			String pending = session.pendingByPackId().get(packId);
@@ -173,7 +173,7 @@ public final class PlayerPackStatusListener {
 			}
 			for (ResolvedPack pack : snapshot.resolvedPacks()) {
 				if (pack.sha1().equalsIgnoreCase(hash)) {
-					return pack.definition().normalizedName();
+					return pack.definition().id();
 				}
 			}
 		}

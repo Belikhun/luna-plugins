@@ -74,7 +74,7 @@ public final class PackDynamicRegistry {
 					continue;
 				}
 
-				String key = definition.normalizedName();
+				String key = definition.id();
 				if (output.containsKey(key)) {
 					logger.warn("Tên pack động bị trùng trong runtime: '" + definition.name() + "', bỏ qua.");
 					skipped++;

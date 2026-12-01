@@ -149,7 +149,7 @@ public final class LegacyPackMerger {
 	private String cacheKey(List<ResolvedPack> packs, PackFormat clientFormat) {
 		StringBuilder builder = new StringBuilder("v1|").append(clientFormat.render());
 		for (ResolvedPack pack : packs) {
-			builder.append('|').append(pack.definition().normalizedName()).append(':').append(pack.sha1());
+			builder.append('|').append(pack.definition().id()).append(':').append(pack.sha1());
 		}
 		return sha1Hex(builder.toString().getBytes(StandardCharsets.UTF_8));
 	}

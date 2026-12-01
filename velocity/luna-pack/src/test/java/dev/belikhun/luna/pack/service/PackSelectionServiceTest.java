@@ -67,7 +67,7 @@ class PackSelectionServiceTest {
 	private PackCatalogSnapshot snapshot(ResolvedPack... packs) {
 		Map<String, PackDefinition> definitions = new LinkedHashMap<>();
 		for (ResolvedPack pack : packs) {
-			definitions.put(pack.definition().normalizedName(), pack.definition());
+			definitions.put(pack.definition().id(), pack.definition());
 		}
 
 		return PackCatalogSnapshot.from(definitions, List.of(packs), PackReloadReport.empty());
