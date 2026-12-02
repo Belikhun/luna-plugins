@@ -106,6 +106,76 @@ public record Lyrics(List<Line> lines, boolean wordTimed, String source, List<Ti
 		public Line {
 			text = HtmlEntities.decode(text);
 		}
+
+		/**
+		 * For each word, whether it is written straight into the next one, with
+		 * no space: read off the line's own text, so "今も残る この心に" keeps
+		 * its one space and "あの日" has none. When the words do not spell the
+		 * text, a hyphen-ended syllable runs on, and so does kana or kanji into
+		 * more of it. The last word never joins.
+		 */
+		public boolean[] joins() {
+			boolean[] joins = new boolean[words.size()];
+			int[] line = text.codePoints().toArray();
+			int cursor = 0;
+
+			for (int position = 0; position < words.size(); position++) {
+				boolean spaced = false;
+				int offset = 0;
+
+				for (int character : words.get(position).text().codePoints().toArray()) {
+					if (Character.isWhitespace(character)) {
+						continue;
+					}
+
+					while (cursor < line.length && Character.isWhitespace(line[cursor])) {
+						spaced = spaced || offset == 0;
+						cursor++;
+					}
+
+					if (cursor >= line.length || line[cursor] != character) {
+						return guessedJoins();
+					}
+
+					cursor++;
+					offset++;
+				}
+
+				if (position > 0) {
+					joins[position - 1] = !spaced;
+				}
+			}
+
+			return joins;
+		}
+
+		private boolean[] guessedJoins() {
+			boolean[] joins = new boolean[words.size()];
+
+			for (int position = 0; position + 1 < words.size(); position++) {
+				String word = words.get(position).text();
+				String next = words.get(position + 1).text();
+				joins[position] = word.endsWith("-") || (syllabicEdge(word, true) && syllabicEdge(next, false));
+			}
+
+			return joins;
+		}
+
+		/** Whether a word's last letter (or its first) is kana, kanji or hangul, which are written without spaces. */
+		private static boolean syllabicEdge(String word, boolean end) {
+			int[] letters = word.codePoints().filter(Character::isLetterOrDigit).toArray();
+
+			if (letters.length == 0) {
+				return false;
+			}
+
+			Character.UnicodeScript script = Character.UnicodeScript.of(letters[end ? letters.length - 1 : 0]);
+
+			return script == Character.UnicodeScript.HAN
+				|| script == Character.UnicodeScript.HIRAGANA
+				|| script == Character.UnicodeScript.KATAKANA
+				|| script == Character.UnicodeScript.HANGUL;
+		}
 	}
 
 	public record Word(long startMillis, long endMillis, String text) {

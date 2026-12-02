@@ -726,7 +726,7 @@ final class LyricsStage {
 	 * of syllables joined without a space no wider than the line, since a run the
 	 * client has to break mid-word would break somewhere else with a pill in it.
 	 */
-	private static boolean pillFits(List<Lyrics.Word> words, int word, int lineWidth) {
+	private static boolean pillFits(List<Lyrics.Word> words, boolean[] joins, int word, int lineWidth) {
 		int advance = FontWidths.advance(words.get(word).text());
 
 		if (advance < 2 || advance > 255) {
@@ -736,11 +736,11 @@ final class LyricsStage {
 		int first = word;
 		int last = word;
 
-		while (first > 0 && words.get(first - 1).text().endsWith("-")) {
+		while (first > 0 && joins[first - 1]) {
 			first--;
 		}
 
-		while (last + 1 < words.size() && words.get(last).text().endsWith("-")) {
+		while (last + 1 < words.size() && joins[last]) {
 			last++;
 		}
 
@@ -823,9 +823,10 @@ final class LyricsStage {
 		StringBuilder mini = new StringBuilder();
 		List<Lyrics.Word> words = line.words();
 		int lineWidth = runtime.stageSettings().lineWidth();
+		boolean[] joins = line.joins();
 
 		for (int position = 0; position < words.size(); position++) {
-			if (position > 0 && !words.get(position - 1).text().endsWith("-")) {
+			if (position > 0 && !joins[position - 1]) {
 				mini.append(' ');
 			}
 
@@ -834,7 +835,7 @@ final class LyricsStage {
 			// after the space, right before its word, as the pack's emitter requires;
 			// the word is drawn from the pill's font too, which shares its glyph
 			// sheet and so its draw call, and is drawn after it (SPEC.md, section 2)
-			if (position == word && pillFits(words, word, lineWidth)) {
+			if (position == word && pillFits(words, joins, word, lineWidth)) {
 				mini.append("<font:").append(FX_FONT).append("><").append(palette.pill()).append('>')
 					.append(pill(FontWidths.advance(text)))
 					.append("<reset>");
@@ -862,10 +863,11 @@ final class LyricsStage {
 		String pending = sameWidth(style("pending", kiai));
 		StringBuilder mini = new StringBuilder();
 		List<Lyrics.Word> words = line.words();
+		boolean[] joins = line.joins();
 
 		for (int position = 0; position < words.size(); position++) {
-			// a syllable ending in a hyphen runs on into the next one: "oh-oh-oh"
-			if (position > 0 && !words.get(position - 1).text().endsWith("-")) {
+			// "oh-oh-oh" and "あの日" run on without a space
+			if (position > 0 && !joins[position - 1]) {
 				mini.append(' ');
 			}
 

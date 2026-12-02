@@ -207,4 +207,28 @@ class LyricsParsingTest {
 		assertNull(YoutubeCaptions.toLrc("{\"events\":[{\"tStartMs\":0,\"dDurationMs\":2000,\"segs\":[{\"utf8\":\"hello world\"}]}]}"));
 		assertNull(YoutubeCaptions.toLrc("not json"));
 	}
+
+	@Test
+	void kanaRunsOnAndKeepsTheSpacesItWasWrittenWith() {
+		Lyrics.Line line = new Lyrics.Line(0, 1000, "今も残る この心に", List.of(
+			new Lyrics.Word(0, 1, "今"), new Lyrics.Word(1, 2, "も"), new Lyrics.Word(2, 3, "残"), new Lyrics.Word(3, 4, "る"),
+			new Lyrics.Word(4, 5, "こ"), new Lyrics.Word(5, 6, "の"), new Lyrics.Word(6, 7, "心"), new Lyrics.Word(7, 8, "に")));
+		boolean[] joins = line.joins();
+
+		assertTrue(joins[0]);
+		assertFalse(joins[3]);
+		assertTrue(joins[4]);
+		assertFalse(joins[7]);
+
+		// words that no longer spell the text: kana into kana runs on, Latin is spaced
+		Lyrics.Line edited = new Lyrics.Line(0, 1000, "something else", List.of(
+			new Lyrics.Word(0, 1, "So"), new Lyrics.Word(1, 2, "high!"), new Lyrics.Word(2, 3, "「こ"), new Lyrics.Word(3, 4, "こ」"), new Lyrics.Word(4, 5, "oh-"), new Lyrics.Word(5, 6, "oh")));
+		boolean[] guessed = edited.joins();
+
+		assertFalse(guessed[0]);
+		assertFalse(guessed[1]);
+		assertTrue(guessed[2]);
+		assertFalse(guessed[3]);
+		assertTrue(guessed[4]);
+	}
 }
