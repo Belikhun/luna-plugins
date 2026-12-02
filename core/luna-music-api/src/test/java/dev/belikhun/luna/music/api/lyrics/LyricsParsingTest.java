@@ -131,6 +131,19 @@ class LyricsParsingTest {
 	}
 
 	@Test
+	void lunaLyricsInstrumentalKeepsItsBeat() {
+		Lyrics lyrics = LunaLyricsClient.parse("""
+			{"revision":1,"timing":[{"time":1562,"bpm":128,"meter":4}],"kiai":[{"start":16562,"end":31562}],"lines":[]}
+			""");
+
+		assertTrue(lyrics.lines().isEmpty());
+		assertTrue(lyrics.hasTiming());
+		assertTrue(lyrics.kiaiAt(20000));
+		assertNull(LunaLyricsClient.parse("{\"revision\":1,\"lines\":[{\"start\":0,\"end\":0,\"text\":\" \"}]}"));
+		assertNull(LunaLyricsClient.parse("{\"error\":\"nope\"}"));
+	}
+
+	@Test
 	void lunaLyricsCarryTimingAndKiai() {
 		Lyrics lyrics = LunaLyricsClient.parse("""
 			{"revision":3,"timing":[{"time":100,"bpm":120,"meter":4},{"time":10100,"bpm":60,"meter":3}],

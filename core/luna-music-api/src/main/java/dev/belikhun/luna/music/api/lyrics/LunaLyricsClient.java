@@ -102,7 +102,7 @@ public final class LunaLyricsClient {
 		}
 	}
 
-	/** Lyrics out of the store's JSON, or null when it holds no line. */
+	/** Lyrics out of the store's JSON (no lines for an instrumental), or null when none of its lines can be shown. */
 	public static Lyrics parse(String body) {
 		JsonObject root;
 
@@ -152,7 +152,9 @@ public final class LunaLyricsClient {
 			lines.add(new Lyrics.Line(start, end, text, words));
 		}
 
-		if (lines.isEmpty()) {
+		// a song published with no lines at all is an instrumental: it keeps its beat and
+		// kiai, and the lookup stops here instead of finding words for it elsewhere
+		if (lines.isEmpty() && (!rawLines.isEmpty() || !root.has("lines"))) {
 			return null;
 		}
 

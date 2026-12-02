@@ -155,6 +155,8 @@ lyrics:
   timing:
     words: "<#e9d5ff>khớp từng từ</#e9d5ff>"
     lines: "<#a78bfa>khớp từng dòng</#a78bfa>"
+    # a song published to the store with no lines
+    instrumental: "<#94a3b8>nhạc không lời</#94a3b8>"
     # added after the timing when the lyrics carry the song's tempo and kiai
     beat: " <dark_gray>·</dark_gray> <#fb923c>{bpm} BPM</#fb923c>"
     # added after that when the lyrics say which languages are sung

@@ -117,7 +117,9 @@ final class MusicAnnouncer implements MusicListener {
 			return;
 		}
 
-		String timing = messages().mini(lyrics.wordTimed() ? "lyrics.timing.words" : "lyrics.timing.lines", null);
+		String timing = messages().mini(lyrics.lines().isEmpty()
+			? "lyrics.timing.instrumental"
+			: lyrics.wordTimed() ? "lyrics.timing.words" : "lyrics.timing.lines", null);
 
 		if (lyrics.hasTiming()) {
 			double bpm = lyrics.timing().get(0).bpm();
