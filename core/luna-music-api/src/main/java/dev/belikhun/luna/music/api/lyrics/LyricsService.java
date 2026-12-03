@@ -31,12 +31,8 @@ import java.util.concurrent.Executor;
  * Finds a track's synced lyrics and keeps them beside the audio.
  *
  * Luna Lyrics, the server's own store, wins over everything. After it, the
- * sources are asked in the order that gives the best timing:
- *
- * YouTube's automatic captions in the video's own language, when the video has
- * them: speech recognition times every word against the very upload that is
- * playing. Recognition of singing is rough, but the timing is measured; the
- * owner prefers it to SimpMusic. It can be switched off in config.yml.
+ * sources are asked in the owner's order: SimpMusic, YouTube's captions, then
+ * LRCLIB.
  *
  * SimpMusic Lyrics is keyed by YouTube video id, so what it returns was timed
  * against the very upload that is playing, music-video intro and all, and it
@@ -44,6 +40,11 @@ import java.util.concurrent.Executor;
  * for personal and non-commercial use, behind bot protection; it answers a
  * request that identifies itself the way their own app does, which is what the
  * configured user agent is for. It can be switched off in config.yml.
+ *
+ * YouTube's automatic captions in the video's own language, when the video has
+ * them: speech recognition times every word against the very upload that is
+ * playing. Recognition of singing is rough, but the timing is measured. It can
+ * be switched off in config.yml.
  *
  * LRCLIB is an open, keyless database searched by title. A title match is a
  * guess, so two checks keep a wrong one out, because wrong lyrics are worse
@@ -224,6 +225,16 @@ public final class LyricsService {
 
 			Files.createDirectories(directory());
 
+			String videoLrc = simpMusic(track);
+			Lyrics video = videoLrc == null ? null : LrcParser.parse(videoLrc);
+
+			if (video != null) {
+				Files.writeString(lineFile, videoLrc, StandardCharsets.UTF_8);
+				Files.writeString(sourceFile, SIMPMUSIC, StandardCharsets.UTF_8);
+				Files.deleteIfExists(missFile);
+				return Optional.of(video.from(SIMPMUSIC));
+			}
+
 			String captionLrc = youtubeCaptions(track);
 			Lyrics captioned = captionLrc == null ? null : LrcParser.parse(captionLrc);
 
@@ -234,18 +245,7 @@ public final class LyricsService {
 				return Optional.of(captioned.from(YOUTUBE));
 			}
 
-			// best first: words timed against this very video, words timed against
-			// the song, then lines in the same order
-			String videoLrc = simpMusic(track);
-			Lyrics video = videoLrc == null ? null : LrcParser.parse(videoLrc);
-
-			if (video != null && video.wordTimed()) {
-				Files.writeString(lineFile, videoLrc, StandardCharsets.UTF_8);
-				Files.writeString(sourceFile, SIMPMUSIC, StandardCharsets.UTF_8);
-				Files.deleteIfExists(missFile);
-				return Optional.of(video.from(SIMPMUSIC));
-			}
-
+			// LRCLIB last: word-timed records first, then line-timed ones
 			JsonObject record = search(track);
 
 			if (record != null && bool(record, "hasWordSync")) {
@@ -258,13 +258,6 @@ public final class LyricsService {
 					Files.deleteIfExists(missFile);
 					return Optional.of(lyrics.from(LRCLIB));
 				}
-			}
-
-			if (video != null) {
-				Files.writeString(lineFile, videoLrc, StandardCharsets.UTF_8);
-				Files.writeString(sourceFile, SIMPMUSIC, StandardCharsets.UTF_8);
-				Files.deleteIfExists(missFile);
-				return Optional.of(video.from(SIMPMUSIC));
 			}
 
 			String lrc = record == null ? "" : string(record, "syncedLyrics");
