@@ -378,3 +378,95 @@ chat-bridge:
   bossbar:
     # Boss bar tự ẩn nếu chương trình không cập nhật trong khoảng này.
     ttl-seconds: 90
+
+# Chia sẻ trong chat: từ khoá người chơi gõ vào tin nhắn để khoe vật phẩm, túi đồ,
+# vị trí, ping... Hoạt động trên mọi máy chủ có LunaMessenger, ở mọi kênh (mạng,
+# máy chủ, tin nhắn riêng). Sửa xong chạy `lunamessenger reload` trên proxy là áp
+# dụng ngay, kể cả placeholder mới: không cần khởi động lại máy chủ nào.
+#
+# - Định dạng viết bằng MiniMessage.
+# - Từ khoá phải nằm trong ngoặc vuông, không phân biệt hoa thường.
+# - %token% trong định dạng do máy chủ của người gửi trả lời (PlaceholderAPI trên
+#   Paper, placeholder của LunaCore trên máy chủ mod). Proxy tự trả lời:
+#   %player_name%, %server_name%, %ping%, %ping_colored%.
+# - Từ khoá mà máy chủ của người gửi không trả lời được thì giữ nguyên như đã gõ.
+share:
+  enabled: true
+  # Số từ khoá tối đa được thay trong một tin nhắn.
+  max-per-message: 8
+
+  # [/lệnh] trong tin nhắn: người đọc nhấn vào để lấy lệnh.
+  command:
+    enabled: true
+    format: "<#9c8cff>[<#d1c9ff>%command%</#d1c9ff>]</#9c8cff>"
+    hover: "<yellow>Nhấn để thực thi câu lệnh này</yellow>"
+    # suggest_command (điền sẵn vào khung chat) | run_command | copy_to_clipboard
+    action: suggest_command
+
+  # Vật phẩm đang cầm. Rê chuột để xem tooltip, nhấn để mở khung xem.
+  item:
+    enabled: true
+    keywords: ["[item]", "[i]"]
+    format: "<#30c1ff>[<#5cceff>%item%</#5cceff> <gray>x%amount%</gray>]</#30c1ff>"
+    # Dùng khi chỉ có 1 vật phẩm.
+    singular-format: "<#30c1ff>[<#5cceff>%item%</#5cceff>]</#30c1ff>"
+    empty-message: "<red>Bạn không có gì để hiện cả! Thử cầm gì đó trên tay của bạn!</red>"
+
+  # Túi đồ và rương Ender: nhấn để mở khung xem (chỉ khi ở cùng máy chủ).
+  inventory:
+    enabled: true
+    keywords: ["[inv]", "[inventory]"]
+    format: "<aqua><bold>[</bold>Túi đồ của <bold>%player_name%]</bold></aqua>"
+    hover: "<aqua>Nhấn để xem!</aqua>"
+  ender-chest:
+    enabled: true
+    keywords: ["[ender]", "[e]"]
+    format: "<light_purple><bold>[</bold>Rương Ender của <bold>%player_name%]</bold></light_purple>"
+    hover: "<aqua>Nhấn để xem!</aqua>"
+
+  # Thẻ thông tin khi rê chuột vào tên người gửi, và hành động khi nhấn vào tên.
+  # Dòng nào có %token% không trả lời được thì bị bỏ qua.
+  player-name:
+    enabled: true
+    hover:
+      - "<white>Thế Giới <#96ffbf>%player_world%</#96ffbf> <gray>(X <green>%player_x%</green> <white><bold>/</bold></white> Y <aqua>%player_y%</aqua> <white><bold>/</bold></white> Z <yellow>%player_z%</yellow>)</gray></white>"
+      - "<white>Quần Xã: <gold>%player_biome_capitalized%</gold></white>"
+      - "<white>Máu: <red>%player_health_rounded%</red><gray>/%player_max_health_rounded%</gray></white>"
+      - "<white>Ping: %ping_colored%ms</white>"
+    click-action: suggest_command
+    click-value: "/msg %player_name% "
+
+  # Placeholder văn bản tự định nghĩa. Thêm một mục mới ở đây rồi reload là dùng được.
+  #   keywords:     danh sách từ khoá
+  #   format:       một định dạng, hoặc danh sách; định dạng đầu tiên mà mọi %token%
+  #                 đều trả lời được sẽ được dùng (để có bản dự phòng cho máy chủ
+  #                 thiếu plugin)
+  #   hover:        (tuỳ chọn) chữ hiện khi rê chuột
+  #   click-action: (tuỳ chọn) suggest_command | run_command | open_url | copy_to_clipboard
+  #   click-value:  (tuỳ chọn) nội dung cho hành động trên
+  placeholders:
+    pos:
+      keywords: ["[pos]", "[p]", "[loc]"]
+      description: "Chia sẻ vị trí hiện tại của bạn!"
+      format:
+        - "<white>@<#96ffbf>%player_world%</#96ffbf> <#8bff47>%rs_biome%</#8bff47> <gray>(X <green>%player_x%</green> <white><bold>/</bold></white> Y <aqua>%player_y%</aqua> <white><bold>/</bold></white> Z <yellow>%player_z%</yellow>)</gray></white>"
+        - "<white>@<#96ffbf>%player_world%</#96ffbf> <#8bff47>%player_biome%</#8bff47> <gray>(X <green>%player_x%</green> <white><bold>/</bold></white> Y <aqua>%player_y%</aqua> <white><bold>/</bold></white> Z <yellow>%player_z%</yellow>)</gray></white>"
+    ping:
+      keywords: ["[ping]"]
+      description: "Chia sẻ ping hiện tại của bạn!"
+      format: "%ping_colored%ms"
+    adv:
+      keywords: ["[adv]", "[acv]"]
+      description: "Chia sẻ tiến trình hoàn thành game của bạn!"
+      format: "<#94ffbb>%Advancements_completedAmount%</#94ffbb><gray>/</gray><#dfbfff>%math_{Advancements_completedAmount} + {Advancements_remainingAmount}%</#dfbfff> <white>thành tựu</white> <gray>(còn %Advancements_remainingAmount%)</gray>"
+    xp:
+      keywords: ["[xp]", "[l]", "[lvl]", "[level]"]
+      description: "Chia sẻ thông tin kinh nghiệm của bạn!"
+      format:
+        - "<#ffbfcc>Lv.%player_level%</#ffbfcc> <#e2ffc9>%player_current_exp%XP</#e2ffc9> %progress_bar_{player_exp}_l:18_c:#c9f1ff░_r:#8a8a8a░_p:#c9f1ff░_m:1%"
+        - "<#ffbfcc>Lv.%player_level%</#ffbfcc>"
+    bal:
+      keywords: ["[bal]", "[money]", "[m]"]
+      description: "Chia sẻ số xu của bạn!"
+      format: "<#FFDFD4><bold>%vault_eco_balance%</bold></#FFDFD4> <#FCF0A0>⛃</#FCF0A0>"
+      hover: "Số dư hiện tại của %player_name%"

@@ -22,6 +22,7 @@ public final class VelocityMessengerConfig {
 	private final RateLimitConfig rateLimit;
 	private final ChatBridgeConfig chatBridge;
 	private final Set<String> isolatedServers;
+	private final ChatShareConfig share;
 
 	private VelocityMessengerConfig(
 		FormatProfile defaults,
@@ -32,7 +33,8 @@ public final class VelocityMessengerConfig {
 		ServerProtectionConfig serverProtection,
 		RateLimitConfig rateLimit,
 		ChatBridgeConfig chatBridge,
-		Set<String> isolatedServers
+		Set<String> isolatedServers,
+		ChatShareConfig share
 	) {
 		this.defaults = defaults;
 		this.perServer = perServer;
@@ -43,6 +45,7 @@ public final class VelocityMessengerConfig {
 		this.rateLimit = rateLimit;
 		this.chatBridge = chatBridge;
 		this.isolatedServers = isolatedServers;
+		this.share = share;
 	}
 
 	public static VelocityMessengerConfig load(Path path) {
@@ -80,7 +83,8 @@ public final class VelocityMessengerConfig {
 			serverProtection,
 			rateLimit,
 			chatBridge,
-			Set.copyOf(isolatedServers)
+			Set.copyOf(isolatedServers),
+			ChatShareConfig.parse(map(root.get("share")))
 		);
 	}
 
@@ -89,6 +93,11 @@ public final class VelocityMessengerConfig {
 			return defaults;
 		}
 		return perServer.getOrDefault(serverName.toLowerCase(Locale.ROOT), defaults);
+	}
+
+	/** The chat share keywords ({@code [i]}, {@code [inv]}, {@code [ping]}...) and their formats. */
+	public ChatShareConfig share() {
+		return share;
 	}
 
 	public DiscordConfig discord() {

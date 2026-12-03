@@ -59,6 +59,7 @@ public final class PaperMessengerGateway implements Listener {
 	private final long timeoutCheckIntervalTicks;
 	private final boolean timeoutEnabled;
 	private final boolean interactiveChatDetected;
+	private final PaperChatShares shares;
 
 	public PaperMessengerGateway(
 		JavaPlugin plugin,
@@ -85,7 +86,9 @@ public final class PaperMessengerGateway implements Listener {
 		this.timeoutCheckIntervalTicks = Math.max(1L, timeoutCheckIntervalTicks);
 		this.timeoutEnabled = timeoutEnabled;
 		this.interactiveChatDetected = plugin.getServer().getPluginManager().isPluginEnabled("InteractiveChat");
+		this.shares = new PaperChatShares(plugin);
 		plugin.getServer().getPluginManager().registerEvents(this, plugin);
+		plugin.getServer().getPluginManager().registerEvents(shares, plugin);
 		if (this.interactiveChatDetected) {
 			this.logger.audit("Đã phát hiện InteractiveChat, sẽ dùng API để gửi chat component nếu khả dụng.");
 		}
@@ -155,6 +158,12 @@ public final class PaperMessengerGateway implements Listener {
 		bus.registerOutgoing(MessengerChannels.COMMAND);
 		bus.registerIncoming(MessengerChannels.RESULT, context -> {
 			MessengerResultMessage result = MessengerResultMessage.readFrom(context.reader());
+
+			// the share config rides this channel as a result with no text
+			if (shares.acceptConfig(result.metadata())) {
+				return PluginMessageDispatchResult.HANDLED;
+			}
+
 			Player player = plugin.getServer().getPlayer(result.receiverId());
 			if (player != null) {
 				if (result.resultType() == MessengerResultType.MENTION_ALERT) {
@@ -217,7 +226,7 @@ public final class PaperMessengerGateway implements Listener {
 		Component component = MM.deserialize(payload);
 
 		if (!interactiveChatDetected) {
-			player.sendRichMessage(payload);
+			player.sendMessage(shares.decorate(component));
 			return;
 		}
 
@@ -240,6 +249,10 @@ public final class PaperMessengerGateway implements Listener {
 			logger.debug("InteractiveChat API unavailable hoặc lỗi invoke, fallback sendRichMessage: " + throwable.getMessage());
 			player.sendRichMessage(payload);
 		}
+	}
+
+	public PaperChatShares shares() {
+		return shares;
 	}
 
 	public void switchNetwork(Player player) {
@@ -403,6 +416,15 @@ public final class PaperMessengerGateway implements Listener {
 			argument,
 			internalValues
 		));
+		Map<String, String> exportedValues = new LinkedHashMap<>(resolution.exportedValues());
+
+		// only a line somebody will read can carry a share keyword
+		if (commandType != MessengerCommandType.SEND_DEATH
+			&& commandType != MessengerCommandType.SEND_POKE
+			&& commandType != MessengerCommandType.SWITCH_DIRECT) {
+			exportedValues.putAll(shares.capture(player, argument));
+		}
+
 		MessengerCommandRequest request = new MessengerCommandRequest(
 			MessengerCommandRequest.CURRENT_PROTOCOL,
 			requestId,
@@ -412,7 +434,7 @@ public final class PaperMessengerGateway implements Listener {
 			server,
 			resolution.resolvedContent(),
 			null,
-			resolution.exportedValues()
+			exportedValues
 		);
 		PluginMessageWriter writer = PluginMessageWriter.create();
 		request.writeTo(writer);

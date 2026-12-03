@@ -10,12 +10,15 @@ val lunaMessengerMc = rootProject.layout.projectDirectory.dir("core/luna-messeng
 
 sourceSets.named("main") {
 	java.srcDir(lunaMessengerMc.dir("main/java"))
+	// chat shares, for the game lines whose hover and click events are constructors
+	java.srcDir(lunaMessengerMc.dir("share/java"))
 }
 
 dependencies {
 	compileOnly(project(":luna-core-api"))
 	compileOnly(project(":luna-core-forge"))
 	compileOnly(project(":luna-core-messaging-forge"))
+	compileOnly(libs.adventure.minimessage)
 }
 
 legacyForge {
@@ -23,6 +26,12 @@ legacyForge {
 }
 
 tasks.named<ShadowJar>("shadowJar") {
+	// luna-core ships Adventure under this name; the chat share renderer compiles
+	// against the real one and has to end up pointing at luna-core's copy
+	relocate("net.kyori.adventure", "dev.belikhun.luna.shadow.net.kyori.adventure")
+	relocate("net.kyori.examination", "dev.belikhun.luna.shadow.net.kyori.examination")
+	relocate("net.kyori.option", "dev.belikhun.luna.shadow.net.kyori.option")
+
 	destinationDirectory.set(layout.buildDirectory.dir("libs"))
 	archiveBaseName.set("luna-messenger-forge")
 	archiveClassifier.set("shaded")

@@ -50,5 +50,6 @@ public final class MessengerPresenceListener {
 		}
 
 		router.flushPendingSelfPresence(player);
+		router.pushShareConfig(player);
 	}
 }

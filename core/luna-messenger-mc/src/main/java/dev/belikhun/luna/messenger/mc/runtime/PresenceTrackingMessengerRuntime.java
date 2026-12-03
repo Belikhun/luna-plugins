@@ -15,6 +15,7 @@ import dev.belikhun.luna.core.api.messenger.PlaceholderResolutionRequest;
 import dev.belikhun.luna.core.api.messenger.PlaceholderResolutionResult;
 import dev.belikhun.luna.core.api.string.Formatters;
 import dev.belikhun.luna.core.mc.text.LunaTextComponents;
+import dev.belikhun.luna.messenger.mc.share.ChatShareHooks;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -162,7 +163,7 @@ final class PresenceTrackingMessengerRuntime implements MessengerRuntime {
 			localServerName(),
 			resolution.resolvedContent(),
 			null,
-			resolution.exportedValues()
+			withShareValues(player, commandType, argument, resolution.exportedValues())
 		);
 
 		if (!bus.send(player, MessengerChannels.COMMAND, request::writeTo)) {
@@ -284,6 +285,13 @@ final class PresenceTrackingMessengerRuntime implements MessengerRuntime {
 			return;
 		}
 
+		ChatShareHooks shares = ChatShareHooks.ACTIVE.get();
+
+		// the share config rides this channel as a result with no text
+		if (shares != null && shares.acceptConfig(result.metadata())) {
+			return;
+		}
+
 		MessengerResult runtimeResult = new MessengerResult(
 			result.correlationId(),
 			result.receiverId(),
@@ -316,7 +324,33 @@ final class PresenceTrackingMessengerRuntime implements MessengerRuntime {
 			return;
 		}
 
-		receiver.sendSystemMessage(LunaTextComponents.mini(result.miniMessage()));
+		ChatShareHooks shares = ChatShareHooks.ACTIVE.get();
+		Component rendered = shares == null ? null : shares.render(result.miniMessage());
+
+		receiver.sendSystemMessage(rendered == null ? LunaTextComponents.mini(result.miniMessage()) : rendered);
+	}
+
+	/**
+	 * Add what a share keyword in this message needs from the backend.
+	 *
+	 * Only a line somebody will read can carry one, so the commands that are not
+	 * text are left alone.
+	 */
+	private Map<String, String> withShareValues(ServerPlayer player, MessengerCommandType commandType, String argument, Map<String, String> exported) {
+		ChatShareHooks shares = ChatShareHooks.ACTIVE.get();
+
+		if (shares == null
+			|| commandType == MessengerCommandType.SEND_DEATH
+			|| commandType == MessengerCommandType.SEND_POKE
+			|| commandType == MessengerCommandType.SWITCH_DIRECT) {
+			return exported;
+		}
+
+		Map<String, String> values = new LinkedHashMap<>(exported);
+
+		values.putAll(shares.capture(player, argument));
+
+		return values;
 	}
 
 	private boolean isDuplicateControlCommand(UUID playerId, MessengerCommandType commandType, String argument, String targetName) {

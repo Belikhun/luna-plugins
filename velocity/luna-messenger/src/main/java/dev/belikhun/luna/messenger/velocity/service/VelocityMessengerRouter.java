@@ -82,6 +82,7 @@ public final class VelocityMessengerRouter {
 	private final Map<String, Long> recentDiscordOutboundFingerprints;
 	private final Map<UUID, PresenceFingerprint> recentPresenceFingerprints;
 	private volatile Consumer<Map<String, Object>> chatObserver;
+	private final Map<UUID, Long> shareNoticeAt = new ConcurrentHashMap<>();
 
 	public VelocityMessengerRouter(
 		ProxyServer proxyServer,
@@ -358,6 +359,7 @@ public final class VelocityMessengerRouter {
 	public void reloadRuntime(VelocityMessengerConfig newConfig, DiscordBridgeGateway newDiscordBridge) {
 		this.config = newConfig;
 		this.discordBridge = newDiscordBridge;
+		pushShareConfigToAll();
 		logger.audit("Đã cập nhật runtime config cho Messenger router.");
 	}
 
@@ -698,6 +700,7 @@ public final class VelocityMessengerRouter {
 		String serverColor = serverColor(serverName);
 		String senderPrefix = resolvePresencePlayerPrefix(sender);
 		String senderDisplay = resolvePlayerDisplay(sender, senderPrefix, sender.getUsername(), resolvedValues);
+		String chatDisplay = ChatShareService.wrapPlayerName(config.share(), sender, senderDisplay, resolvedValues, this::legacyToMini);
 		VelocityMessengerConfig.FormatProfile profile = config.profileForServer(serverName);
 		String channelName = config.discord().networkChannelName();
 		String avatarUrl = resolveAvatarUrl(sender, resolvedValues);
@@ -715,8 +718,8 @@ public final class VelocityMessengerRouter {
 		Map<String, String> latePlaceholders = withLegacyLunaAudienceValues(sender, Map.of(
 			"server_display", serverDisplay,
 			"player_prefix", senderPrefix,
-			"player_display", senderDisplay,
-			"sender_display", senderDisplay,
+			"player_display", chatDisplay,
+			"sender_display", chatDisplay,
 			"receiver_display", ""
 		));
 		String rendered = renderPlayerMessage(profile.networkFormat(), mention.renderedMessage(), internalValues, resolvedValues, sender, latePlaceholders);
@@ -731,7 +734,8 @@ public final class VelocityMessengerRouter {
 		}
 
 		logger.audit("CHAT[NETWORK] " + toConsoleText(rendered));
-		observePlayerChat(sender, serverName, serverDisplay, senderPrefix, senderDisplay, message, resolvedValues, recipients, correlationId);
+		String plainMessage = ChatShareService.prepare(config.share(), sender, message, resolvedValues, this::legacyToMini).plain();
+		observePlayerChat(sender, serverName, serverDisplay, senderPrefix, senderDisplay, plainMessage, resolvedValues, recipients, correlationId);
 
 		// Chỉ tin nhắn network mới được bridge ra Discord.
 		Map<String, String> outboundInternalValues = Map.of(
@@ -740,7 +744,7 @@ public final class VelocityMessengerRouter {
 			"server_display", normalizeDiscordDisplayToken(serverDisplay),
 			"channel_name", channelName,
 			"player_avatar_url", avatarUrl,
-			"message", Formatters.stripFormats(message),
+			"message", Formatters.stripFormats(plainMessage),
 			"server_color", serverColor
 		);
 		String outbound = renderWithStack(profile.discordOutboundNetworkFormat(), outboundInternalValues, resolvedValues, sender);
@@ -782,6 +786,7 @@ public final class VelocityMessengerRouter {
 		String serverColor = serverColor(serverName);
 		String senderPrefix = resolvePresencePlayerPrefix(sender);
 		String senderDisplay = resolvePlayerDisplay(sender, senderPrefix, sender.getUsername(), resolvedValues);
+		String chatDisplay = ChatShareService.wrapPlayerName(config.share(), sender, senderDisplay, resolvedValues, this::legacyToMini);
 		VelocityMessengerConfig.FormatProfile profile = config.profileForServer(serverName);
 		List<Player> recipients = new java.util.ArrayList<>();
 		for (Player player : proxyServer.getAllPlayers()) {
@@ -798,8 +803,8 @@ public final class VelocityMessengerRouter {
 		Map<String, String> latePlaceholders = withLegacyLunaAudienceValues(sender, Map.of(
 			"server_display", serverDisplay,
 			"player_prefix", senderPrefix,
-			"player_display", senderDisplay,
-			"sender_display", senderDisplay,
+			"player_display", chatDisplay,
+			"sender_display", chatDisplay,
 			"receiver_display", ""
 		));
 		String rendered = renderPlayerMessage(profile.serverFormat(), mention.renderedMessage(), Map.of(
@@ -824,6 +829,7 @@ public final class VelocityMessengerRouter {
 		String senderPrefix = resolvePresencePlayerPrefix(sender);
 		String targetPrefix = resolvePresencePlayerPrefix(target);
 		String senderDisplay = resolvePlayerDisplay(sender, senderPrefix, sender.getUsername(), resolvedValues);
+		String chatDisplay = ChatShareService.wrapPlayerName(config.share(), sender, senderDisplay, resolvedValues, this::legacyToMini);
 		String targetDisplay = resolvePlayerDisplay(target, targetPrefix, target.getUsername(), resolvedValues);
 		String senderDisplayName = sender.getUsername();
 		String targetDisplayName = target.getUsername();
@@ -1489,6 +1495,56 @@ public final class VelocityMessengerRouter {
 		}
 
 		return new ModerationResult(true, "<green>✔ Spy đang theo dõi người chơi <white>" + escape(subscription.targetPlayerName()) + "</white>.</green>");
+	}
+
+	/**
+	 * Tell a player's backend which share keywords exist and which tokens they need.
+	 *
+	 * It rides the result channel as a line with no text: every backend already
+	 * listens there and already treats an empty line as state rather than chat.
+	 * A backend only hears the proxy through a connected player, so this is sent
+	 * whenever one arrives, which also covers a backend that restarted.
+	 */
+	public void pushShareConfig(Player player) {
+		if (player == null) {
+			return;
+		}
+
+		sendResultIfConnected(player, MessengerResultType.INFO, "", null, Map.of(ChatShareService.CONFIG_METADATA_KEY, ChatShareService.syncJson(config.share())));
+	}
+
+	/** One player per backend is enough: the config is the server's, not the player's. */
+	public void pushShareConfigToAll() {
+		Set<String> reached = new HashSet<>();
+
+		for (Player player : proxyServer.getAllPlayers()) {
+			String serverName = player.getCurrentServer().map(connection -> connection.getServerInfo().getName()).orElse(null);
+
+			if (serverName != null && reached.add(serverName)) {
+				pushShareConfig(player);
+			}
+		}
+	}
+
+	/**
+	 * A direct message is rendered twice, once per side, so the same notice would
+	 * arrive twice; the short memory keeps it to one.
+	 */
+	private void sendShareNotices(Player player, ChatShareService.Prepared shares) {
+		if (player == null || shares.notices().isEmpty()) {
+			return;
+		}
+
+		long now = System.currentTimeMillis();
+		Long previous = shareNoticeAt.put(player.getUniqueId(), now);
+
+		if (previous != null && now - previous < 1000L) {
+			return;
+		}
+
+		for (String notice : shares.notices()) {
+			sendError(player, notice);
+		}
 	}
 
 	private void sendInfo(Player player, String message) {
@@ -2162,9 +2218,14 @@ public final class VelocityMessengerRouter {
 		Player player,
 		Map<String, String> unescapedValues
 	) {
+		// share keywords leave the body as markers before it is escaped and come
+		// back as fragments after, so nothing a player typed is read as markup
+		ChatShareService.Prepared shares = ChatShareService.prepare(config.share(), player, rawMessage, backendValues, this::legacyToMini);
+		sendShareNotices(player, shares);
+
 		// %message% is not a layer value on purpose: renderWithBody splices it in
 		// last, so the message body is never treated as template text
-		return renderWithBody(template, legacyToMini(rawMessage), internalValues, backendValues, player, unescapedValues);
+		return renderWithBody(template, shares.splice(legacyToMini(shares.tokenized())), internalValues, backendValues, player, unescapedValues);
 	}
 
 	/** {@link #renderPlayerMessage} with a body that is already MiniMessage. */

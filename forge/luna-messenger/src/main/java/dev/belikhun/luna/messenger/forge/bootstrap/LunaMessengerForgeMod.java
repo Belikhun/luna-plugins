@@ -55,12 +55,19 @@ public final class LunaMessengerForgeMod {
 		dependencyManager = LunaCore.services().dependencyManager();
 		messengerRuntime = MessengerRuntimeFactory.create(logger, event.getServer(), dependencyManager);
 		dependencyManager.registerSingleton(MessengerRuntime.class, messengerRuntime);
+		DependencyManager placeholders = dependencyManager;
+		dev.belikhun.luna.messenger.mc.share.ChatShareHooks.ACTIVE.set(new ForgeChatShares((player, identifier) -> placeholders
+			.resolveOptional(dev.belikhun.luna.core.mc.placeholder.PlaceholderService.class)
+			.map(service -> service.resolvePlaceholder(player, identifier))
+			.orElse(null)));
 		logger.success("Luna Messenger Forge runtime đã sẵn sàng.");
 	}
 
 	// LOWEST so a mod registering the same names runs first and is the one cleared
 	@SubscribeEvent(priority = EventPriority.LOWEST)
 	public void onRegisterCommands(RegisterCommandsEvent event) {
+		dev.belikhun.luna.messenger.mc.share.ModChatShares.registerCommand(event.getDispatcher());
+
 		event.getDispatcher().register(Commands.literal("nw")
 			.executes(context -> executeContextSwitch(
 				context.getSource(),
@@ -197,6 +204,8 @@ public final class LunaMessengerForgeMod {
 
 	@SubscribeEvent
 	public void onServerStopping(ServerStoppingEvent event) {
+		dev.belikhun.luna.messenger.mc.share.ChatShareHooks.ACTIVE.set(null);
+
 		if (dependencyManager != null) {
 			dependencyManager.unregister(MessengerRuntime.class);
 		}

@@ -51,6 +51,7 @@ public final class LunaMessengerPaperPlugin extends JavaPlugin {
 		bindCommand("msg", new MessengerContextCommand(gateway, MessengerContextCommand.ContextType.DIRECT));
 		bindCommand("r", new MessengerContextCommand(gateway, MessengerContextCommand.ContextType.REPLY));
 		bindCommand("poke", new MessengerPokeCommand(gateway));
+		bindCommand(dev.belikhun.luna.messenger.paper.service.PaperChatShares.VIEW_COMMAND, gateway.shares().viewCommand());
 		getServer().getPluginManager().registerEvents(new PaperChatCaptureListener(gateway), this);
 		getServer().getPluginManager().registerEvents(new PaperJoinLeaveSuppressListener(), this);
 		getServer().getPluginManager().registerEvents(new PaperDeathCaptureListener(gateway), this);
