@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="lunamodsync"
+version="${version}"
+displayName="Luna Modsync"
+description='''
+Keeps your modpack on the same files as the Luna server you play on: downloads what changed, restarts the game and rejoins.
+'''
+
+[[dependencies.lunamodsync]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.lunamodsync]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

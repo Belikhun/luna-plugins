@@ -49,6 +49,9 @@ include("luna-vault-api")
 include("luna-shop-api")
 // The music engine every platform's luna-music embeds: sources, cache, decoding, voice.
 include("luna-music-api")
+// The modpack updater's formats, signing, planner and file patcher: everything the
+// luna-modsync mods share across loaders, with no game in it.
+include("luna-modsync-api")
 
 // The same surface again, at Java 8, for the 1.12.2 line. It is a separate module
 // rather than a source set because luna-core-api is Java 17 bytecode with records in
@@ -126,6 +129,9 @@ include("luna-countdown-forge")
 include("luna-tab-bridge-forge")
 // Music requests played over Simple Voice Chat; the engine is luna-music-api.
 include("luna-music-forge")
+// Keeps players' modpacks on the server's release: the gate, the updater and the
+// authoring commands, one jar for both sides. The core is luna-modsync-api.
+include("luna-modsync-forge")
 
 // Fabric backends. A `-mc26` module is the 26.x build of its sibling.
 include("luna-core-fabric")
