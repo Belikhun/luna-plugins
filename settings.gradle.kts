@@ -84,6 +84,8 @@ include("luna-messenger-velocity")
 include("luna-auth")
 // Better Player Model (YSM) server, network-wide: models, crypto, sync.
 include("luna-bpm-velocity")
+// Bedtime for chosen accounts: Mèo Béo warns, disconnects, keeps them out till morning.
+include("luna-curfew-velocity")
 
 // NeoForge backends.
 include("luna-core-neoforge")

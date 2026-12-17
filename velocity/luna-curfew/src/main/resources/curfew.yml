@@ -1,0 +1,138 @@
+# Giờ ngủ (curfew) - LunaCore trên proxy.
+# Sửa file này là áp dụng luôn (LunaCore đọc lại khi file đổi), không cần restart proxy.
+#
+# Mỗi đêm: tới `bedtime` thì Mèo Béo nhắc thu dọn, cho `grace-minutes` phút,
+# hết giờ thì ngắt kết nối kèm lời chúc ngủ ngon, rồi không cho vào lại tới `wake`.
+# Tin nhắn chọn ngẫu nhiên theo kiểu "bốc thăm không hoàn lại": cùng một loại tin
+# không lặp lại cho tới khi dùng hết cả kho, nên mỗi ngày mỗi khác.
+# Một mục là chuỗi (một tin) hoặc danh sách (vài tin gửi liền nhau, cách vài giây,
+# như người đang gõ). {name} = một tên gọi trong `names`, {minutes} = số phút còn lại,
+# {wake} = giờ mở cửa lại. MiniMessage dùng được.
+
+enabled: true
+timezone: "Asia/Ho_Chi_Minh"
+bedtime: "22:00"
+grace-minutes: 15
+wake: "06:00"
+# Ngày nghỉ luật (yyyy-MM-dd, ngày của buổi tối), ví dụ "2026-12-31".
+skip-dates: []
+
+# Các tài khoản của cùng một người: tên (không phân biệt hoa thường) hoặc UUID.
+accounts:
+  - "nene8920_vn"
+  - "nhimew"
+  - "c0df254e-2c18-40ac-bc4f-9856e4897f2c"
+  - "df2751a5-03dc-318a-a266-8e0e7787f373"
+
+names: ["ne", "ne", "Ne", "nene", "Ní", "bé ne"]
+
+# Nhắc trong thời gian ân hạn, tính bằng phút sau bedtime -> kho tin dùng.
+reminders:
+  - { at: 0, pool: bedtime }
+  - { at: 5, pool: reminder }
+  - { at: 10, pool: reminder }
+  - { at: 14, pool: last-minute }
+# Lệch ngẫu nhiên tối đa (giây) mỗi lần nhắc, để không giống đồng hồ báo thức.
+jitter-seconds: 40
+
+format:
+  dm: "<gray>[DM]</gray> <gradient:#7AD7FF:#C38BFF>Mèo Béo</gradient> <gray>nhắn cho bạn:</gray> <white>{message}</white>"
+  screen: "<gradient:#7AD7FF:#C38BFF><bold>Mèo Béo</bold></gradient>\n\n<white>{message}</white>"
+
+messages:
+  # 22:00 - tới giờ, thu dọn
+  bedtime:
+    - "{name} ơi 10h rùi nè, cất đồ zô rương rùi chuẩn bị đi ngủ nhoaa, mèo cho thêm {minutes} phút thui đó :3"
+    - "ting ting~ tới giờ đi ngủ của {name} rùi nha. còn {minutes} phút dọn dẹp, hết giờ là mèo tắt đèn đó =))"
+    - "10h rùi {name} uii, làm nốt cái đang dở thui nha, đừng bắt đầu cái gì mới nữa. {minutes} phút nữa mèo mời đi ngủ"
+    - "ê {name}, 10h rùi đó. zề nhà cất đồ rùi lên giường thui, mèo đợi {minutes} phút nha"
+    - "meo~ tới giờ ngủ rùi nè {name}. {minutes} phút nữa mèo đưa ra khỏi sv đó, cất đồ cẩn thận nhaa"
+    - "mèo béo đây, hôm nay mèo canh giờ ngủ cho {name} nè. 10h rùi, còn {minutes} phút thui nha"
+    - "nhắc nhẹ nè {name}: 10h rùi á, ko đào hầm mới nữa nha, dọn dẹp rùi đi ngủ. mèo cho {minutes} phút"
+    - "{name} ơiii giờ ngủ rùi, mèo béo tới bắt người nè :)) {minutes} phút nữa bai bai sv nha"
+    - "tới giờ rùi {name}, đứng chỗ an toàn rùi cất đồ quý zô rương đi nha. {minutes} phút nữa mèo cho off"
+    - "hú {name}, 10h tối rùi á. mai chơi tiếp nha, giờ dọn dẹp đi, mèo chờ {minutes} phút"
+    - ["{name} ơi", "10h rùi nè, giờ đi ngủ của {name} đó", "dọn dẹp trong {minutes} phút nhaa, mèo canh đó :3"]
+    - ["meo meo", "{name} ơi tới giờ ngủ rùi, {minutes} phút nữa là mèo ngắt kết nối nha", "cất đồ lẹ lẹ đii"]
+    - ["ê {name}", "nhìn đồng hồ chưa, 10h rùi á", "{minutes} phút nữa thui nha, rùi lên giường ngủ ngoll"]
+    - ["chẹp chẹp", "10h rùi {name} ơi, mấy hôm nay ngủ ít rùi đó", "chơi nốt {minutes} phút rùi đi ngủ nha"]
+    - "tới giờ rùi {name} ơi, hôm nay chơi zậy là đủ rùi nha. {minutes} phút nữa đi ngủ, mèo nhắc tiếp đó"
+
+  # 22:05, 22:10 - nhắc tiếp
+  reminder:
+    - "còn {minutes} phút nữa thui nha {name}"
+    - "{name} ơi còn {minutes} phút nữa à, cất đồ chưa đó"
+    - "nhắc lần nữa nè: {minutes} phút nữa là đi ngủ nha {name}"
+    - "mèo đang đếm đó nha {name}, còn {minutes} phút =-="
+    - "{minutes} phút nữa thui á, zề chỗ an toàn chưa {name}"
+    - "đừng đào thêm hầm nào nữa nha {name}, còn {minutes} phút thui"
+    - ["{name}", "còn {minutes} phút nha, mèo chưa quên đâu :3"]
+    - "{name} làm nốt đi nha, {minutes} phút nữa mèo tới đón đi ngủ"
+    - "tích tắc tích tắc, {minutes} phút nữa nha {name}"
+    - "bùn ngủ chưa {name}, còn {minutes} phút nữa là đi ngủ rùi đó"
+    - ["psst {name}", "{minutes} phút nữa nha, đừng ra ngoài đánh quái nữa :v"]
+    - "còn {minutes} phút, mèo ko gia hạn đâu nha {name} hehe"
+    - "bruh {name} còn chạy lung tung hả, {minutes} phút nữa thui đó :))"
+    - ["{name} ơi", "{minutes} phút nữa nha", "đi đánh răng là vừa đó =))"]
+
+  # 22:14 - phút cuối
+  last-minute:
+    - "1 phút nữa thui {name}, đứng yên chỗ an toàn nha"
+    - "còn đúng 1 phút á {name}, chuẩn bị chúc ngủ ngon nhoaa"
+    - "phút cuối rùi nè {name}, mèo sắp ngắt kết nối đó"
+    - "{name} ơi 1 phút nữa là mèo cho đi ngủ, đừng đánh nhau với con gì nữa nha :v"
+    - ["sắp hết giờ rùi", "1 phút nữa nha {name}"]
+    - "sắp hết giờ rùi đó {name}, cất nốt đồ trên tay đi"
+    - "1 phút cuối nè, mèo đếm ngược đó nha {name}"
+    - "chuẩn bị nha {name}, 1 phút nữa là tắt đèn"
+    - ["{name} ơi", "1 phút nữa thui, đứng chỗ nào an toàn đi nhaa"]
+
+  # 22:15 - ngắt kết nối, màn hình chúc ngủ ngon
+  goodnight:
+    - "hết giờ rùi nha {name}, ngủ ngoll nhoaa :3\nđi ngủ liền đi đó, mai gặp"
+    - "ngủ ngon nha {name}, tắt máy lên giường liền đi\nvô lại là mèo đuổi ra nữa á =))"
+    - "tới giờ ngủ thiệt rùi {name}, ngủ ngon mơ đẹp nhaa\nđừng kết nối lại, mèo canh cửa tới sáng đó"
+    - "bai bai {name}, đánh răng rùi ngủ liền nha, đừng lướt toptop nữa\nsv vẫn ở đây chờ {name} ngày mai"
+    - "chúc {name} ngủ ngoan ♥\ncất điện thoại đi ngủ liền nha, đừng thử vô lại, mèo ko mở cửa đâu"
+    - "sv đi ngủ rùi, {name} cũng đi ngủ nha\nngủ sớm mai dậy mới có sức chơi tiếp, ngủ ngon!"
+    - "hôm nay zậy là đủ rùi {name}, lên giường nhắm mắt ngủ liền nha\nđừng vô lại đó, mèo bt hết á"
+    - "ngủ ngoll {name}, mèo béo trông sv giùm cho, đồ đạc ko mất đâu\nđi ngủ liền nhaa"
+    - "tắt đèn! chúc {name} ngủ ngon nha\ngiờ mà vô lại là mèo bùn đó T~T"
+    - "ngủ ngon nha {name}, mai gặp\nnhớ đi ngủ liền, đừng thức khuya nữa nha"
+    - "hết giờ rùi nè {name}, chúc ngủ ngon mơ thấy toàn kim cương nha\nđi ngủ liền đi, đừng vô lại"
+    - "ngủ ngoan nha {name} ♥\nmèo đóng cửa tới {wake} sáng, giờ lên giường liền đii"
+    - "chăn ấm nệm êm rùi đó {name}, ngủ ngoll nhoaa\nmai {wake} mèo mở cửa nha"
+    - "off thui {name} ơi, ngủ ngon nha\nbe dặn mèo chúc {name} ngủ ngon đó :3"
+
+  # Vào lại trong lúc đã đóng cửa
+  denied:
+    - "ủa {name}, sao còn thức zậy, đi ngủ đi nha, {wake} sáng mèo mới mở cửa"
+    - "mèo thấy rùi nha {name}, ko vô đc đâu, đi ngủ liền đi"
+    - "{name} ơi giờ này phải ngủ rùi chứ, sv đóng cửa tới {wake} sáng nha"
+    - "hông cho vô đâu {name}, cất điện thoại nhắm mắt ngủ đi nha"
+    - "mèo béo đang canh cửa nè, {name} quay lại giường đi, mai chơi tiếp"
+    - "lại là {name} hả =-= ngủ đi mò, mèo nói thiệt đó"
+    - "cửa khoá rùi {name} ơi, {wake} sáng mở lại, giờ ngủ ngon nha"
+    - "khuya lắm rùi {name}, đi ngủ đi, thức khuya mai đi mần mệt á"
+    - "mèo ko mở cửa đâu nha {name}, ngủ ngoll ♥"
+    - "còn thức hả {name}, mèo mách be bây giờ đó :)) đi ngủ liền đi"
+    - "thử nữa cũng ko đc đâu {name} :3\nngủ đi nha"
+    - "mèo ngủ gật rùi mà vẫn canh cửa đó nha {name}, zề giường đi"
+    - "bruh {name} :)) giờ này còn mò zô, ngủ đii"
+
+  # Vào lần đầu sau bedtime (chưa chơi tối nay)
+  late:
+    - "10h qua rùi {name} ơi, tối nay nghỉ nha, đi ngủ thui"
+    - "giờ này ko vô nữa nha {name}, đi ngủ sớm đi, mai chơi"
+    - "trễ rùi {name}, sv đóng cửa tới {wake} sáng, ngủ ngon nha"
+    - "ủa {name}, quá giờ ngủ rùi mà, mai vô sớm nha, giờ đi ngủ đi"
+    - "tối nay hết giờ rùi {name}, lên giường đi nhaa ♥"
+    - "hôm nay đi mần mệt rùi đó {name}, nay nghỉ sớm nha, mai {wake} mèo mở cửa"
+
+  # Rớt mạng rồi vào lại trong lúc ân hạn
+  grace-rejoin:
+    - "{name} vô lại hả, còn {minutes} phút nữa thui nha"
+    - "welcome back {name}, nhưng còn {minutes} phút thui đó"
+    - "ủa rớt mạng hả {name}, còn {minutes} phút nha, lẹ lẹ cất đồ"
+    - "vô lại rùi đó hả, {minutes} phút nữa là đi ngủ nha {name}"
+    - "chẹp mạng lag hả {name} :v còn {minutes} phút nha"
