@@ -56,6 +56,9 @@ public final class ClientFormatService {
 		table.put(772, new PackFormat(64, 0));   // 1.21.7
 		table.put(773, new PackFormat(69, 0));   // 1.21.10
 		table.put(774, new PackFormat(75, 0));   // 1.21.11
+		table.put(775, new PackFormat(84, 0));   // 26.1
+		table.put(776, new PackFormat(88, 0));   // 26.2
+		table.put(777, new PackFormat(97, 1));   // 26.3
 		BUILT_IN = table;
 	}
 

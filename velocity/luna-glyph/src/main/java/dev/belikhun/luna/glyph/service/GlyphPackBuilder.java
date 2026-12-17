@@ -203,9 +203,12 @@ public final class GlyphPackBuilder {
 			+ escapeJson(safeDescription)
 			+ "\",\n"
 			+ "    \"pack_format\": 64,\n"
-			+ "    \"supported_formats\": [1, 64],\n"
+			// Fonts and bitmaps only, nothing version-bound: declare every
+			// format so no client treats it as out of range. supported_formats
+			// serves 1.20.2-1.21.8, min/max_format serves 1.21.9 and newer.
+			+ "    \"supported_formats\": [1, 999],\n"
 			+ "    \"min_format\": 1,\n"
-			+ "    \"max_format\": 75\n"
+			+ "    \"max_format\": 999\n"
 			+ "  }\n"
 			+ "}";
 	}
