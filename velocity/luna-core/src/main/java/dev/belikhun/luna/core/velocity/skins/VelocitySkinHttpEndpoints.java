@@ -201,9 +201,16 @@ public final class VelocitySkinHttpEndpoints {
 
 	/** Store texture data under luna's per-player custom skin and assign it. */
 	private void storeCustom(SkinsRestorer api, UUID target, SkinProperty property) {
-		String name = CUSTOM_SKIN_PREFIX + target;
+		// SkinsRestorer's sr_custom_skins.name is VARCHAR(36): "luna-" + a dashed UUID (41 chars) was
+		// rejected by MySQL, SkinsRestorer only logged it, and the player silently kept the old skin.
+		String name = CUSTOM_SKIN_PREFIX + target.toString().replace("-", "").substring(0, 31);
 
 		api.getSkinStorage().setCustomSkinData(name, property);
+
+		if (api.getSkinStorage().findSkinData(name).isEmpty()) {
+			throw new IllegalStateException("SkinsRestorer did not store custom skin " + name);
+		}
+
 		api.getPlayerStorage().setSkinIdOfPlayer(target, SkinIdentifier.ofCustom(name));
 	}
 

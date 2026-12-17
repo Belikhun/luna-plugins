@@ -57,6 +57,7 @@ import dev.belikhun.luna.core.api.placeholder.PlaceholderRuntime;
 import dev.belikhun.luna.core.velocity.tabbridge.VelocityTabBridgeObserver;
 import dev.belikhun.luna.core.velocity.tablist.VelocityTabListRenderer;
 import dev.belikhun.luna.core.velocity.skins.VelocitySkinHttpEndpoints;
+import dev.belikhun.luna.core.velocity.skins.VelocitySkinRefreshBridge;
 import dev.belikhun.luna.core.velocity.network.VelocityNetworkBanHttpEndpoints;
 import dev.belikhun.luna.core.velocity.network.firewall.VelocityFirewall;
 import dev.belikhun.luna.core.velocity.network.firewall.VelocityFirewallHttpEndpoints;
@@ -118,6 +119,8 @@ public final class LunaCoreVelocityPlugin {
 	 * threw "channel not registered" until the proxy was restarted.
 	 */
 	private VelocityPluginMessagingBus pluginMessagingBus;
+	/** Stops the SkinsRestorer bridge; held as a Runnable so this class never names SkinsRestorer types. */
+	private Runnable skinRefreshStop;
 	/**
 	 * Outlives a config reload, and deliberately so: its revisions and epoch are
 	 * the cursor every backend holds. Rebuilding it per reload reset the counter
@@ -224,11 +227,36 @@ public final class LunaCoreVelocityPlugin {
 		placeholderModule = new VelocityPlaceholderModule(this, proxyServer, dataDirectory, new LuckPermsService(), logger);
 		reloadModules();
 		placeholderModule.start();
+		startSkinRefreshBridge();
 		logger.success("LunaCore (Velocity) đã khởi động thành công.");
+	}
+
+	/**
+	 * Forward SkinsRestorer skin changes to modded backends, which cannot run
+	 * SkinsRestorer's own backend half. Optional: skipped without SkinsRestorer,
+	 * and a failure here never stops the core.
+	 */
+	private void startSkinRefreshBridge() {
+		if (!proxyServer.getPluginManager().isLoaded("skinsrestorer")) {
+			return;
+		}
+
+		try {
+			VelocitySkinRefreshBridge bridge = new VelocitySkinRefreshBridge(this, proxyServer, logger, () -> pluginMessagingBus);
+			bridge.start();
+			skinRefreshStop = bridge::stop;
+		} catch (RuntimeException | LinkageError failure) {
+			logger.warn("Không thể khởi động cầu nối làm mới skin: " + failure.getMessage());
+		}
 	}
 
 	@Subscribe
 	public void onProxyShutdown(ProxyShutdownEvent event) {
+		if (skinRefreshStop != null) {
+			skinRefreshStop.run();
+			skinRefreshStop = null;
+		}
+
 		if (placeholderModule != null) {
 			placeholderModule.shutdown();
 		}

@@ -95,6 +95,8 @@ include("luna-hat-neoforge")
 include("luna-vault-backend-neoforge")
 include("luna-shop-neoforge")
 include("luna-auth-backend-neoforge")
+// Live skin refresh: applies the textures LunaCore forwards when SkinsRestorer changes a skin.
+include("luna-skins-neoforge")
 
 // Classic forge backends. A `-mc19` module is the 1.19.2 build of its sibling;
 // the plain module targets 1.20.1.
@@ -127,6 +129,8 @@ include("luna-auth-backend-forge")
 include("luna-messenger-forge")
 include("luna-countdown-forge")
 include("luna-tab-bridge-forge")
+// Live skin refresh: applies the textures LunaCore forwards when SkinsRestorer changes a skin.
+include("luna-skins-forge")
 // Music requests played over Simple Voice Chat; the engine is luna-music-api.
 include("luna-music-forge")
 // Keeps players' modpacks on the server's release: the gate, the updater and the
